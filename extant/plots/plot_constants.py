@@ -59,8 +59,7 @@ members_range_patch = Patch(color='0.6', alpha=0.4, label='5–95% of members')
 #(t): The band of zonal-mean width changes hist-nat's own variability gives
 hist_nat_variability_patch = Patch(color=zonal.NULL_COLOR, label='hist-nat variability alone (95%)')
 
-#(t): The area emerged by its two S/N: ERA5's since 1979, the models' total (solid) and theirs since 1979 (dashed)
-era5_linear_sn_handle = plt.Line2D([], [], color='k', linewidth=1.8, linestyle='--', label='ERA5, since 1979')
+#(t): The area emerged by its two S/N: the models' total (solid) and theirs since 1979 (dashed)
 proper_sn_handle = plt.Line2D([], [], color='0.4', linewidth=1.6,
                               label='Total: forced signal since 1850 ÷ natural variability')
 linear_sn_handle = plt.Line2D([], [], color='0.4', linewidth=1.2, linestyle='--',

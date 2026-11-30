@@ -2,10 +2,8 @@
 
 Each ``plot_*(data, ax=None, ...)`` styles one panel (``charts.style_chart_ax``) and draws on it (a new figure if
 ``ax`` is None); the notebook makes the figure and its axes (a GridSpec), draws each panel, and labels them, as
-everywhere (``charts``).
-``member_strips_grid`` draws the member strips of a grid of seasons and statistics; each ``..._legend_handles()``
-gives a panel's legend entries. Nothing here computes a test statistic. Every function draws the output of an
-obs_evaluation function, so the numbers on a figure are exactly the numbers the tests used.
+everywhere (``charts``). Each ``..._legend_handles()`` gives a panel's legend entries. Nothing here computes a test
+statistic, so the numbers on a figure are exactly the numbers the tests used.
 
 Colour means the same thing in every figure (``constants``, and ERA5's percentile in ``colour_scales``):
     black           ERA5
@@ -21,11 +19,11 @@ Sections
 1. Style and shared helpers
 2. Distributions: KDE and Q-Q panels
 3. Time series: the ensemble plume, with ERA5 inside or outside it
-4. Moment test (and the other statistics): ERA5 among the members' values
+4. Member strip: ERA5 among the members' values of one statistic
 5. Rank histograms (Suarez-Gutierrez et al., 2021)
 6. Multi-model summaries: scorecard and signal-noise diagram
 7. Method demonstration on synthetic ensembles
-8. Spatial evaluation: the colours of its maps' classes (drawn in notebook plot_01c)
+8. Spatial evaluation: the colours of its maps' classes
 """
 
 import matplotlib.pyplot as plt
@@ -204,11 +202,6 @@ def plot_qq(summary, ax=None):
     return ax
 
 
-#(t): The moment-test statistic whose verdict goes on a KDE panel, by treatment: the mean on raw values, the standard
-#(t): deviation on anomalies
-KDE_STATISTIC = {"raw": "mean", "anomaly": "std", "detrended": "std"}
-
-
 def distribution_legend_handles():
     """The legend entries of the KDE and Q-Q panels: each member, the pooled ensemble, ERA5, its values, the members'
     5-95% and the 1:1 line."""
@@ -295,14 +288,15 @@ def plume_legend_handles(context=False):
 
 
 # ---------------------------------------------------------------------------
-# 4. Moment test (and the other statistics): ERA5 among the members' values
+# 4. Member strip: ERA5 among the members' values of one statistic
 # ---------------------------------------------------------------------------
 
 def plot_member_strip(result, ax=None):
     """One statistic: each member as a dot, their central range shaded, ERA5 as a black line.
 
     Args:
-        result (xr.Dataset): ``ev.locate`` output (one statistic of a moment or statistic test) reduced to ``member``.
+        result (xr.Dataset): One statistic at one point: every member's value (``members``, on member), ERA5's
+            (``era5``) and the members' 5%, 50% and 95% quantiles (``lower``, ``median``, ``upper``).
         ax (matplotlib.axes.Axes | None): Where to draw; a new figure with one panel if None.
 
     Returns:
@@ -333,38 +327,6 @@ def plot_member_strip(result, ax=None):
     return ax
 
 
-def member_strips_grid(result, row_dim, axes=None, statistics=None):
-    """``plot_member_strip`` for every value of ``row_dim`` (down) and every statistic (across), each with its verdict.
-
-    The verdict, in each panel's top line: where ERA5 sits if consistent, what is wrong if flagged (``verdict``,
-    short). If the model were perfect, ERA5 would land outside the shaded range (the members' 5-95%) only 10% of the
-    time.
-
-    Args:
-        result (xr.Dataset): ``ev.locate`` results along a ``statistic`` dim (e.g. notebook calc_03a's moment test) at one
-            point, with ``row_dim`` (e.g. 'season').
-        row_dim (str): The dim down the rows, in the order of its values.
-        axes (np.ndarray | None): The panels, rows × columns, e.g. ``fig.add_gridspec(4, 3).subplots()``. A new
-            figure if None.
-        statistics (Sequence[str] | None): The statistics across, in order; all of ``result``'s by default.
-    """
-    statistics = list(statistics if statistics is not None else result["statistic"].values)
-    row_values = result[row_dim].values
-    if axes is None:
-        fig = plt.figure(figsize=charts.chart_figure_size(len(row_values), len(statistics), n_legends=0,
-                                                          panel_width=2.0, panel_height=0.9), layout='constrained')
-        axes = fig.add_gridspec(len(row_values), len(statistics)).subplots(squeeze=False)
-    axes = np.reshape(axes, (len(row_values), len(statistics)))
-
-    for i, row_value in enumerate(row_values):
-        for j, statistic in enumerate(statistics):
-            cell = result.sel({row_dim: row_value, "statistic": statistic})
-            plot_member_strip(cell, axes[i, j])
-            #(c): Short text so it fits the panel: where ERA5 sits if consistent, the reading if flagged
-            ok, reading = verdict(result.sel({row_dim: row_value}), statistic, short=True)
-            status_line(axes[i, j], 0.01, 0.99, ok, where_era5(cell["percentile"]) if ok else reading, fontsize=7)
-
-
 def member_strip_legend_handles():
     """The legend entries of the member strips: each member, their 5-95%, their median and ERA5."""
     return [
@@ -373,23 +335,6 @@ def member_strip_legend_handles():
         Line2D([], [], color=ENSEMBLE_COLORS["median"], lw=1, label="Member median"),
         Line2D([], [], color=ERA5_COLOR, lw=1.8, marker="D", ms=5, mec="white", label="ERA5"),
     ]
-
-
-def statistic_title(result, statistic):
-    """The title of a statistic's column: its label, and the treatment it was computed on.
-
-    Args:
-        result (xr.Dataset): ``ev.locate`` results along a ``statistic`` dim; a ``treatment`` coordinate along it says
-            each statistic's treatment, else ``ev.DIAGNOSTICS``' does.
-        statistic (str): One of them.
-
-    Returns:
-        str: E.g. 'Std. deviation\\nof anomalies'.
-    """
-    diagnostic = ev.DIAGNOSTICS[statistic]
-    cell = result.sel(statistic=statistic)
-    treatment = str(cell["treatment"].values) if "treatment" in cell.coords else diagnostic.treatment
-    return f"{diagnostic.label}\nof {ev.TREATMENTS[treatment].lower()}"
 
 
 # ---------------------------------------------------------------------------
@@ -537,8 +482,8 @@ def anatomy_years(result):
 def plot_rank_counting(ensemble, obs, years, ax=None):
     """How ERA5's rank is counted: in each of ``years``, the members (dots) below ERA5 (dark) and above it (light).
 
-    The second step of how the rank-histogram test works (notebook calc_03b, section *Rank Histograms and Every Test at the Point*); its first is the members and ERA5 through
-    time with ``years`` highlighted, and its last the histogram (``plot_grouped_rank_histogram``).
+    The second step of the rank-histogram test's demonstration (notebook calc_03b); its first is the members and ERA5
+    through time with ``years`` highlighted, and its last the histogram (``plot_grouped_rank_histogram``).
 
     Args:
         ensemble (xr.DataArray): Treated members on (member, year), as passed to the test.
@@ -578,7 +523,7 @@ def plot_rank_counting(ensemble, obs, years, ax=None):
 def plot_rank_through_time(result, years=(), ax=None):
     """ERA5's rank / N through the record, with its trend; a drift means the model's forced response differs.
 
-    The third step of how the rank-histogram test works (notebook calc_03b, section *Rank Histograms and Every Test at the Point*). Shaded: outside the ensemble.
+    The third step of the rank-histogram test's demonstration (notebook calc_03b). Shaded: outside the ensemble.
 
     Args:
         result (xr.Dataset): ``ev.rank_histogram_test`` output with ``obs_rank`` on (year).
@@ -641,9 +586,8 @@ def _wrap(text, width=16):
     return "\n".join(lines + [line])
 
 
-#(t): The scorecard's statistics, in the order of its columns: the moments, the other statistics, the rank dispersions
-SCORECARD_STATISTICS = ["mean", "std", "skewness", "kurtosis", "trend", "rank_trend", "width", "lower_tail",
-                        "upper_tail", "dispersion (anomaly)", "dispersion (detrended)"]
+#(t): The scorecard's statistics, in the order of its columns: the rank tests of notebook calc_03b's table
+SCORECARD_STATISTICS = ["rank_trend", "dispersion (anomaly)", "dispersion (detrended)"]
 
 
 def plot_scorecard(table, statistics=None, ax=None):
@@ -719,11 +663,12 @@ def plot_scorecard(table, statistics=None, ax=None):
     return image
 
 
-def plot_signal_noise(table, season, x="trend", y="std", ax=None):
-    """Signal against noise for every model in one season: ERA5's percentile for the trend (x) and the variability (y).
+def plot_signal_noise(table, season, x="rank_trend", y="dispersion (detrended)", ax=None):
+    """Signal against noise for every model in one season: ERA5's percentile for a test of the signal (x, the rank
+    trend) and one of the variability (y, the rank dispersion of the detrended anomalies).
 
     Inside the grey square, ERA5 is consistent with the model on both. Left of
-    it the model's trend is too large, right of it too small; below it the
+    it the model warms too fast, right of it too slowly; below it the
     model is too variable, above it not variable enough. ``signal_noise_label``
     gives each axis's label.
 
@@ -779,17 +724,16 @@ def signal_noise_label(statistic):
 # 7. Method demonstration on synthetic ensembles
 # ---------------------------------------------------------------------------
 
-def plot_percentile_ladder(tests, anomaly_ranks, detrended_ranks, alpha=ev.ALPHA, ax=None):
-    """ERA5's percentile for each statistic of a test and the rank tests, one row each: green inside the members'
-    central range (the grey band), a red cross where flagged.
-
-    The last column of the toy-ensemble demonstration (notebook calc_03b, section *Toy Ensembles with a Known Answer*): one scenario, one season.
+def plot_verdicts(outside, anomaly_ranks, detrended_ranks, ax=None):
+    """For the toy-ensemble demonstration (one scenario, one season): every check's verdict, one row each, a green dot
+    where it passes and a red cross where it flags. The moment checks flag where pseudo-ERA5 is outside the members'
+    5-95% range; the rank tests where their p-value is less than alpha.
 
     Args:
-        tests (xr.Dataset): ``ev.locate`` results on (statistic) for one scenario and season.
+        outside (xr.DataArray): ``ev.outside_member_quantile_range``'s ``outside`` (1 outside, 0 within) on
+            (statistic).
         anomaly_ranks, detrended_ranks (xr.Dataset): ``ev.rank_histogram_test`` of the anomalies and of the detrended
             anomalies for the same scenario: their dispersions and the rank trend are the last rows.
-        alpha (float): The tests' two-sided significance level, for the grey band.
         ax (matplotlib.axes.Axes | None): Where to draw; a new figure with one panel if None.
 
     Returns:
@@ -798,23 +742,20 @@ def plot_percentile_ladder(tests, anomaly_ranks, detrended_ranks, alpha=ev.ALPHA
     if ax is None:
         ax = charts.one_panel()
     charts.style_chart_ax(ax)
-    #(c): The ladder: (label, its result, statistic), top to bottom
-    ladder = [(ev.DIAGNOSTICS[s].label, tests, s) for s in tests["statistic"].values] + [
-        ("Rank dispersion (anomalies)", anomaly_ranks, "dispersion"),
-        ("Rank dispersion (detrended)", detrended_ranks, "dispersion"),
-        ("Rank trend (anomalies)", anomaly_ranks, "rank_trend"),
+    #(c): (label, flagged), top to bottom
+    rows = [(ev.DIAGNOSTICS[statistic].label, int(outside.sel(statistic=statistic)) == 1)
+            for statistic in outside["statistic"].values]
+    rows += [
+        ("Rank dispersion (anomalies)", int(anomaly_ranks["verdict"].sel(statistic="dispersion")) != 0),
+        ("Rank dispersion (detrended)", int(detrended_ranks["verdict"].sel(statistic="dispersion")) != 0),
+        ("Rank trend (anomalies)", int(anomaly_ranks["verdict"].sel(statistic="rank_trend")) != 0),
     ]
-    ax.axvspan(100 * alpha / 2, 100 - 100 * alpha / 2, color="#f0efec", lw=0, zorder=0)
-    ax.axvline(50, color="#dcdbd7", lw=0.8, zorder=0)
-    for k, (_, result, statistic) in enumerate(ladder):
-        row = result.sel(statistic=statistic)
-        flagged = int(row["verdict"]) != 0
-        ax.plot(float(row["percentile"]), k, marker="X" if flagged else "o", ms=8 if flagged else 6.5,
+    for k, (_, flagged) in enumerate(rows):
+        ax.plot(0, k, marker="X" if flagged else "o", ms=8 if flagged else 6.5,
                 color=STATUS_FLAG if flagged else STATUS_OK, mec="white", mew=0.8, zorder=3)
-    ax.set_yticks(range(len(ladder)), [label for label, _, _ in ladder], fontsize=7.5)
-    ax.set_ylim(len(ladder) - 0.5, -0.5)
-    ax.set_xlim(-4, 104)
-    ax.set_xticks([0, 25, 50, 75, 100])
+    ax.set_yticks(range(len(rows)), [label for label, _ in rows], fontsize=7.5)
+    ax.set_ylim(len(rows) - 0.5, -0.5)
+    ax.set_xticks([])
     return ax
 
 

@@ -49,6 +49,25 @@ def test_seasonal_means_refuses_shifted_months():
     xr.testing.assert_equal(time_axis.seasonal_means(repaired), time_axis.seasonal_means(era5))
 
 
+def test_split_time_of_data_opened_from_a_store_can_be_saved(tmp_path):
+    """Seasonal data opened from a store and split: year and season carry none of the dates' encoding.
+
+    With it ('days since ...', an integer dtype) the save fails, because a season is a string and not a date.
+    """
+    time = pd.date_range("1979-03-01", periods=8, freq="QS-DEC")
+    xr.Dataset({"tas": ("time", np.arange(8.0))}, coords={"time": time}).to_zarr(tmp_path / "seasonal.zarr")
+    opened = xr.open_dataset(tmp_path / "seasonal.zarr", engine="zarr").load()
+    assert opened["time"].encoding["units"].startswith("days since")
+
+    split = time_axis.split_time(opened)
+
+    assert split["year"].encoding == {} and split["season"].encoding == {}
+    split.to_zarr(tmp_path / "split.zarr")
+    xr.testing.assert_equal(xr.open_dataset(tmp_path / "split.zarr", engine="zarr").load(), split)
+    # The record starts in MAM 1979, so DJF 1979 (December 1979) is its fourth value.
+    assert split["tas"].sel(year=1979, season="DJF").item() == 3.0
+
+
 def test_seasons_in_time_is_split_time_backwards():
     """DJF 1980 sits at January 1981; every (year, season) comes back once, in order, with its own value."""
     da = xr.DataArray(np.arange(12.0).reshape(3, 4), dims=("year", "season"),

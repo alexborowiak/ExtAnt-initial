@@ -1,51 +1,28 @@
-"""Local comparison of large ensembles with ERA5, at seasonal resolution.
+"""The evaluation of each model's historical ensemble against the observations, at seasonal resolution: could the
+observations be one more member of the ensemble?
 
-Every test here asks the same question: *could ERA5 be one more member of this
-ensemble?* If a model simulates both the forced response (the signal) and the
-internal variability (the noise) correctly, ERA5 is statistically
-indistinguishable from any one of its members. So each test computes the same
-quantity for ERA5 and for every member, and asks where ERA5 falls among the
-members. The members supply the null distribution, so the tests assume nothing
-about the shape of the distribution, and they account for the short record
-automatically: each member is exactly as long as ERA5 (~35 years).
-
-This is the framework of Suarez-Gutierrez, Milinski and Maher (2021),
-"Exploiting large ensembles for a better yet simpler climate model evaluation",
-Clim. Dyn. 57, 2557-2580, doi:10.1007/s00382-021-05821-w.
+The moment checks (section 4) ask whether an observed mean, standard deviation or trend is outside the members' 5-95%
+range, and whether it is outside over more of the map than chance gives. The rank tests (sections 6 and 9) rank the
+observations among the members every year, after Suarez-Gutierrez, Milinski and Maher (2021), "Exploiting large
+ensembles for a better yet simpler climate model evaluation", Clim. Dyn. 57, 2557-2580, doi:10.1007/s00382-021-05821-w.
 
 Sections
 --------
 1.  Aligning            the same years, and one shared missing-data mask
 2.  Treatments          raw values, anomalies, detrended anomalies
-3.  The statistics'     what ERA5 low or high among the members means for the model, for the four moments
-    labels              (mean, std, skewness, kurtosis), the trend, the width and tails, and the rank tests
-4.  Locating ERA5       the percentile and p-value that every test reports
-5.  Field test          is ERA5 flagged over more of a map than a perfect model would be?
+3.  The statistics'     what the observations low or high among the members means for the model
+    labels
+4.  Outside the members' 5-95% range, and field significance
+5.  Field test          the rank-based field test
 6.  Rank histograms     the Suarez-Gutierrez et al. (2021) test
 7.  Distributions       kernel density estimates and quantiles
-8.  Plume membership    is ERA5 inside the ensemble range?
-9.  Spatial evaluation  Suarez-Gutierrez et al. (2021), section 2.2.2: at every grid point, how
-                        often ERA5 is below, above and in the middle of the ensemble, and why
+8.  Plume membership    are the observations inside the ensemble range?
+9.  Spatial evaluation  Suarez-Gutierrez et al. (2021), section 2.2.2: at every grid point, how often the observations
+                        are below, above and in the middle of the ensemble, and why
 10. Synthetic data      toy ensembles with a known answer, to demonstrate the tests
 
-Getting ERA5 ready (monthly means to seasonal means, on the model grid) is
-``preprocessing.seasonal_era5``.
-
-Conventions
------------
-Functions reduce over ``sample_dim`` ("year" unless told otherwise) and/or ``member_dim`` ("member")
-and broadcast over everything else, so one call handles a grid point, all four
-seasons at once, or a whole map. ``obs`` is ERA5 in practice, but nothing here
-is ERA5-specific. Works on numpy- or dask-backed data; at a single point the
-data are tiny, so ``.load()`` them first.
-
-Notebook calc_03a works out each statistic (the moment test and the other
-statistics) for ERA5 and every member alike, one statistic at a time, and saves
-the values as they are. ``locate`` then places ERA5 among the members where the
-values are used: notebooks plot_01a to plot_01c and plot_06, and calc_03b's table, beside
-calc_03b's rank histograms. Every result has the layout ``locate`` gives it, so
-the notebooks can put several along a ``statistic`` dim and
-``plots.obs_evaluation`` can draw them.
+Functions reduce over ``sample_dim`` ("year") and/or ``member_dim`` ("member") and broadcast over everything else, so
+one call handles a grid point, all four seasons at once, or a whole map.
 """
 
 from dataclasses import dataclass
@@ -57,6 +34,7 @@ import xarray as xr
 from .statistics import trend
 from .statistics.kde import kde, kde_bandwidth
 from .statistics.quantiles import nan_quantile
+from .statistics.significance import pvalue_two_sided
 from .statistics.spatial import area_mean
 
 
@@ -217,7 +195,7 @@ DIAGNOSTICS = {**MOMENTS, **STATISTICS, **RANKS}
 
 
 # ---------------------------------------------------------------------------
-# 4. Locating ERA5 among the members
+# 4. Outside the members' 5-95% range, and field significance
 # ---------------------------------------------------------------------------
 from extant.statistics import quantiles as qc, spatial
 
@@ -294,99 +272,10 @@ def outside_member_range_with_field_significance(members: xr.DataArray, observed
         chance_area_limit=chance_area_limit,
         field_significant=observed_area_outside > chance_area_limit,
     )
-# 5. Field test
-# ---------------------------------------------------------------------------
-
-def _flagged(below, n_others, alpha):
-    """Whether a value with ``below`` of ``n_others`` values under it is flagged by the two-sided rank test.
-
-    The same rule ``locate`` applies (ties aside):
-    p = 2 x (the smaller tail count + 1) / (n_others + 1).
-    """
-    above = n_others - below
-    return 2 * (np.minimum(below, above) + 1) / (n_others + 1) < alpha
-
-
-def field_test(result, member_dim='member', alpha=ALPHA):
-    """Is ERA5 flagged over more of the map than it would be if the model were perfect?
-
-    A map of point-wise verdicts cannot say by itself whether a model is
-    acceptable: at alpha = 0.1 a perfect model is flagged at about 10% of grid
-    points by chance, and neighbouring points are correlated, so the flagged
-    area of a perfect model varies a lot from one realisation to the next.
-    This is the Monte Carlo field-significance test of Livezey and Chen
-    (1983), with the members supplying the null. Each member in turn plays
-    ERA5 against the other N - 1 (the pseudo-observations of the rank-histogram
-    test), and the areas they are flagged over show what a perfect model gives,
-    with the model's own spatial correlation built in. The model fails for a
-    statistic when ERA5 is flagged over more area than all but alpha of them.
-
-    ERA5 is ranked against each of the N leave-one-out sub-ensembles of N - 1
-    members and the verdicts averaged, as in ``leave_one_out_counts``, so ERA5
-    and the pseudo-observations face exactly the same test.
-
-    Example::
-
-        50 members, ERA5 greater than 48 of them at a grid point
-        leave out one of the 48 (48 of the 50 ways)   ERA5 greater than 47 of 49, 2 greater than it:
-                                                      p = 2 * (2 + 1) / 50 = 0.12, not flagged
-        leave out one of the other 2 (2 of 50 ways)   ERA5 greater than 48 of 49, 1 greater than it:
-                                                      p = 2 * (1 + 1) / 50 = 0.08, flagged
-        so the point counts 2 / 50 = 0.04 towards ERA5's flagged area
-        3 of 50 pseudo-observations flagged over at least ERA5's area: field_pvalue = (3 + 1) / (50 + 1) = 0.078
-
-    Notebook plot_01c goes through these steps one at a time, on one model's standard deviation (section *Moment Test Maps*).
-
-    Args:
-        result (xr.Dataset): ``locate`` results (e.g. the four moments along a ``statistic``
-            dim) on a lat/lon grid, still with ``members``; areas are cos(latitude)-weighted.
-        member_dim (str): Member dimension.
-        alpha (float): Significance level, for the point-wise tests and the field test.
-
-    Returns:
-        xr.Dataset:
-            flagged_area          % of the area where ERA5 is flagged
-            pseudo_flagged_area   (member) the same for each pseudo-observation
-            perfect_area          the (1 - alpha) quantile of pseudo_flagged_area:
-                                  a perfect model is flagged over more only alpha of the time
-            field_pvalue          one-sided: the share of pseudo-observations flagged over at
-                                  least as much area as ERA5 (with the +1 correction)
-            field_verdict         1 if field_pvalue < alpha (flagged over too much of the map), else 0
-        NaN where the ensemble is too small for the point-wise test to flag anything.
-    """
-    members = result["members"]
-    n = members.notnull().sum(member_dim)
-    below = (members < result["era5"]).sum(member_dim)
-    #(c): Leaving out one of the ``below`` members less than ERA5 (below / n of the time) leaves below - 1 of n - 1
-    #(c): less than it; leaving out one of the others leaves ``below`` of n - 1. Each is flagged or not, and weighted
-    era5_flagged = ((below / n) * _flagged(below - 1, n - 1, alpha)
-                    + ((n - below) / n) * _flagged(below, n - 1, alpha))
-    pseudo_below = xr.apply_ufunc(_rank_among_others, members, input_core_dims=[[member_dim]],
-                                  output_core_dims=[[member_dim]], dask="parallelized", output_dtypes=[float])
-    pseudo_flagged = _flagged(pseudo_below, n - 1, alpha)
-
-    #(c): A pseudo-observation has N - 1 others, so it can only be flagged if 2 / N < alpha
-    present = result["era5"].notnull() & (2 / n < alpha)
-
-    def area(flagged):
-        return 100 * area_mean(flagged.astype(float).where(present))
-
-    flagged_area = area(era5_flagged)
-    pseudo_area = area(pseudo_flagged)
-    n_pseudo = pseudo_area.notnull().sum(member_dim)
-    pvalue = ((pseudo_area >= flagged_area).sum(member_dim) + 1) / (n_pseudo + 1)
-    valid = flagged_area.notnull()
-    return xr.Dataset({
-        "flagged_area": flagged_area,
-        "pseudo_flagged_area": pseudo_area,
-        "perfect_area": pseudo_area.quantile(1 - alpha, dim=member_dim, skipna=True).drop_vars("quantile"),
-        "field_pvalue": pvalue.where(valid),
-        "field_verdict": (pvalue < alpha).where(valid),
-    }, attrs={"alpha": alpha})
 
 
 # ---------------------------------------------------------------------------
-# 6. Rank histograms (Suarez-Gutierrez et al., 2021)
+# 5. Rank histograms (Suarez-Gutierrez et al., 2021)
 # ---------------------------------------------------------------------------
 
 def ensemble_rank(ensemble, obs, member_dim='member'):
@@ -556,8 +445,9 @@ def rank_histogram_test(ensemble, obs, treatment="anomaly", pool_dims=('year',),
            model's histogram looks like: never exactly flat with ~35 samples,
            but scattered around flat by a known amount.
         5. Summarise every histogram (``rank_statistics``, plus the trend of the
-           rank through time) and ``locate`` ERA5's summaries among the
-           pseudo-observations' summaries.
+           rank through time) and rank ERA5's summaries among the
+           pseudo-observations' summaries: its percentile among them, and the
+           two-sided p-value of that rank.
 
     Reading the histogram:
         flat    ERA5 behaves like a member: signal and noise both consistent.
@@ -584,7 +474,13 @@ def rank_histogram_test(ensemble, obs, treatment="anomaly", pool_dims=('year',),
             Turn off for maps, where they are large.
 
     Returns:
-        xr.Dataset: ``locate`` output on a ``statistic`` dim (keys of ``RANKS``),
+        xr.Dataset: on a ``statistic`` dim (keys of ``RANKS``):
+            era5              ERA5's summary
+            members           (member) each pseudo-observation's summary
+            percentile        % of the pseudo-observations' summaries below ERA5's (ties count half); 50 is ideal
+            pvalue            two-sided: twice the smaller tail, with ERA5 counted as one more (the +1s), at most 1
+            verdict           -1 ERA5 significantly low, +1 high, 0 not flagged (pvalue < alpha)
+            testable          whether N is large enough for anything to be flagged at all (2 / (N + 1) < alpha)
         and with ``keep_histograms``:
             obs_frequency     (rank) ERA5's leave-one-out histogram, % of samples
             pseudo_frequency  (member, rank) each pseudo-observation's histogram, %
@@ -615,11 +511,25 @@ def rank_histogram_test(ensemble, obs, treatment="anomaly", pool_dims=('year',),
     obs_summary["rank_trend"] = trend.trend(obs_scaled, pool_dims)
     pseudo_summary["rank_trend"] = trend.trend(pseudo_scaled, pool_dims)
 
+    #(t): Where ERA5's summaries fall among the pseudo-observations' (what a perfect model gives), every summary at once
     names = list(RANKS)
-    results = [locate(pseudo_summary[name], obs_summary[name], member_dim, alpha) for name in names]
-    result = xr.concat(results, dim="statistic", coords="minimal", compat="override")
+    obs_values = obs_summary[names].to_dataarray("statistic")
+    pseudo_values = pseudo_summary[names].to_dataarray("statistic")
+    #(c): A pseudo-observation's summary equal to ERA5's counts half: summaries of ranks (% outside, say) often tie
+    n_below = (pseudo_values < obs_values).sum(member_dim)
+    n_equal = (pseudo_values == obs_values).sum(member_dim)
+    percentile = 100 * (n_below + 0.5 * n_equal) / n_members
+    pvalue = pvalue_two_sided(pseudo_values, obs_values, dim=member_dim)
+    result = xr.Dataset({
+        "era5": obs_values,
+        "members": pseudo_values,
+        "percentile": percentile,
+        "pvalue": pvalue,
+        "verdict": xr.where(pvalue < alpha, np.sign(percentile - 50), 0),
+        #(c): The smallest p-value N pseudo-observations allow is 2 / (N + 1): N must be at least 20 for alpha = 0.1
+        "testable": 2 / (n_members + 1) < alpha,
+    }).where(obs_values.notnull())
     result = result.assign_coords(
-        statistic=names,
         label=("statistic", [RANKS[name].label for name in names]),
         units=("statistic", [RANKS[name].units for name in names]),
         treatment=("statistic", [treatment] * len(names)),
@@ -682,7 +592,7 @@ def regroup_ranks(frequency, n_bins=10, rank_dim="rank"):
 
 
 # ---------------------------------------------------------------------------
-# 7. Distributions
+# 6. Distributions
 # ---------------------------------------------------------------------------
 
 #(t): Quantile levels for Q-Q plots; ~35 samples cannot support levels further into the tails
@@ -735,7 +645,7 @@ def distribution_summary(ensemble, obs, treatments=("raw", "anomaly"), sample_di
 
 
 # ---------------------------------------------------------------------------
-# 8. Plume membership
+# 7. Plume membership
 # ---------------------------------------------------------------------------
 
 #(t): Ensemble quantiles drawn as the plume, widest band first
@@ -800,7 +710,7 @@ def outside_frequency(plume, dims='year'):
 
 
 # ---------------------------------------------------------------------------
-# 9. Spatial evaluation (Suarez-Gutierrez et al., 2021, section 2.2.2)
+# 8. Spatial evaluation (Suarez-Gutierrez et al., 2021, section 2.2.2)
 # ---------------------------------------------------------------------------
 # At a grid point the paper does not test rank histograms against pseudo-
 # observations (that is for the global mean). It reduces the histogram to three
@@ -955,16 +865,17 @@ def spatial_evaluation(ensemble, obs, reference=None, period=None, thresholds="f
     diagnosis = xr.where(too_little, 2, diagnosis)
     diagnosis = xr.where(too_much, 1, diagnosis)
 
-    #(t): Independent signal test: compare linear temperature trends
-    signal = locate(trend.trend(ensemble, sample_dim), trend.trend(obs, sample_dim), member_dim)
-    signal_testable = testable & (signal["testable"] == 1)
+    #(t): Independent signal test: is ERA5's linear trend outside the members' 5-95% range?
+    signal = outside_member_quantile_range(trend.trend(ensemble, sample_dim), trend.trend(obs, sample_dim))
+    #(c): +1 where ERA5 is below the members' 5% quantile (the model's trend too large), -1 above their 95%, 0 within
+    signal_bias = ((signal["observed"] < signal["quantiles"].sel(quantile=0.05, drop=True)).astype(float)
+                   - (signal["observed"] > signal["quantiles"].sel(quantile=0.95, drop=True)))
 
-
-    #(t): Independent noise test: compare detrended standard deviations
-    noise = locate(
-        trend.detrend(ensemble, sample_dim).std(sample_dim, ddof=1),
-        trend.detrend(obs, sample_dim).std(sample_dim, ddof=1), member_dim)
-    noise_testable = testable & (noise["testable"] == 1)
+    #(t): Independent noise test: is ERA5's detrended standard deviation outside the members' 5-95% range?
+    noise = outside_member_quantile_range(trend.detrend(ensemble, sample_dim).std(sample_dim, ddof=1),
+                                          trend.detrend(obs, sample_dim).std(sample_dim, ddof=1))
+    noise_bias = ((noise["observed"] < noise["quantiles"].sel(quantile=0.05, drop=True)).astype(float)
+                  - (noise["observed"] > noise["quantiles"].sel(quantile=0.95, drop=True)))
 
     def tested(da):
         return da.astype(float).where(testable)
@@ -979,10 +890,8 @@ def spatial_evaluation(ensemble, obs, reference=None, period=None, thresholds="f
         "adequate": tested(diagnosis == 0),
         "n_years": n_years,
         "n_members": n_members,
-        "signal_bias": (-signal["verdict"]).where(signal_testable),
-        "noise_bias": (-noise["verdict"]).where(noise_testable),
-        "signal_pvalue": signal["pvalue"].where(signal_testable),
-        "noise_pvalue": noise["pvalue"].where(noise_testable),
+        "signal_bias": signal_bias.where(testable),
+        "noise_bias": noise_bias.where(testable),
     }, attrs={"thresholds": thresholds})
 
 
@@ -1063,7 +972,7 @@ def adequate_count(results, model_dim="model"):
 
 
 # ---------------------------------------------------------------------------
-# 10. Synthetic ensembles with a known answer
+# 9. Synthetic ensembles with a known answer
 # ---------------------------------------------------------------------------
 
 #(t): Toy cases for demonstrating the tests: keyword arguments for simulate_ensemble

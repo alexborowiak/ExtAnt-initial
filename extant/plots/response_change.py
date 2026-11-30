@@ -39,7 +39,7 @@ EXTREME_TITLES = {
 # 2. Local: how the distribution shifts and widens at one grid point
 # ---------------------------------------------------------------------------
 
-def plot_point_distributions(samples, shift_ds, experiment, test_ds=None, units="°C", ax=None):
+def plot_point_distributions(samples, shift_ds, experiment, summary_ds=None, units="°C", ax=None):
     """At one grid point: the distribution of the final years in hist-nat and in ``experiment`` (pooled members and
     years), with arrows from each hist-nat quantile (Q05, Q50, Q95) to the experiment's.
 
@@ -49,7 +49,7 @@ def plot_point_distributions(samples, shift_ds, experiment, test_ds=None, units=
         samples (dict[str, xr.DataArray]): ``rc.final_years`` output, including hist-nat and ``experiment``.
         shift_ds (xr.Dataset): ``significance.quantile_shift`` of ``experiment`` against hist-nat.
         experiment (str): The experiment drawn against hist-nat.
-        test_ds (xr.Dataset | None): ``rc.change_summary`` at this model, experiment, season and point; adds the
+        summary_ds (xr.Dataset | None): ``rc.change_summary`` at this model, experiment, season and point; adds the
             test results to the box.
         units (str): Units of the variable.
         ax (matplotlib.axes.Axes | None): Where to draw; a new figure with one panel if None.
@@ -91,11 +91,11 @@ def plot_point_distributions(samples, shift_ds, experiment, test_ds=None, units=
 
     width = {name: float(p.quantile(0.95) - p.quantile(0.05)) for name, p in pooled.items()}
     lines = [f"Width Q95 − Q05: {width['hist-nat']:.2f} → {width[experiment]:.2f} {units}"]
-    if test_ds is not None:
+    if summary_ds is not None:
         lines += [
-            f"Mean: {float(test_ds['mean_change']):+.2f} {units}, mean test p = {float(test_ds['mean_pvalue']):.2g}, "
-            f"S/N = {float(test_ds['signal_to_noise']):.1f}",
-            f"Width: {float(test_ds['width_change']):+.2f} {units}, bootstrap p = {float(test_ds['width_pvalue']):.2g}",
+            f"Mean: {float(summary_ds['mean_change']):+.2f} {units}, mean test p = {float(summary_ds['mean_pvalue']):.2g}, "
+            f"S/N = {float(summary_ds['signal_to_noise']):.1f}",
+            f"Width: {float(summary_ds['width_change']):+.2f} {units}, bootstrap p = {float(summary_ds['width_pvalue']):.2g}",
         ]
     ax.text(0.99, 0.98, "\n".join(lines), transform=ax.transAxes, ha="right", va="top", fontsize=8,
             color=INK_2, bbox=dict(facecolor="white", edgecolor="none", alpha=0.85, pad=2))

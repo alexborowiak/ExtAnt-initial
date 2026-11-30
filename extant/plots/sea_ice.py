@@ -9,8 +9,7 @@ experiment and dashed for hist-nat, in ink so that it reads on red and blue alik
 Sections
 --------
 1. Method: from a concentration field to the equivalent latitude, and onto the 2.5° grid
-2. Against ERA5: the edge's latitude (``plot_edge_latitudes``), and the verdict of ERA5 among the members
-   (``era5_verdict``)
+2. Against ERA5: the edge's latitude (``plot_edge_latitudes``)
 
 A change in each zone is ``charts.plot_model_dots`` with the zones along the x axis.
 """
@@ -25,7 +24,6 @@ from .. import sea_ice
 from . import charts, formatting
 from .charts import MODEL_MARKERS
 from .constants import FORCING_COLORS, INK, INK_2, MUTED, OUTSIDE_COLOR
-from .obs_evaluation import where_era5
 
 #(t): Colours of the cells in the method figure: open water, ice, the continent
 CELL_COLORS = ("white", "#9ec5f4", "#c9c8c3")
@@ -38,7 +36,7 @@ CELL_COLORS = ("white", "#9ec5f4", "#c9c8c3")
 def plot_cap_area(extent, continent_area, edge_latitude, ax=None):
     """The area south of each latitude, A(φ) = 2πR²(1 + sin φ), read backwards from the ice's and the continent's area.
 
-    The last step of how the ice edge becomes a latitude (notebook calc_04, section *Seasonal Means, Extent and Ice Edge*, Sample plots): the curve, and the total area
+    The last step of how the ice edge becomes a latitude (notebook calc_04, section *Seasonal Means, Extent and Ice Edge*, Example): the curve, and the total area
     taken across to it and down to the latitude whose polar cap holds it.
 
     Args:
@@ -192,7 +190,7 @@ def plot_grid_cells(native, lat, lon, on_grid, region=REGRID_REGION, ax=None):
 
 
 # ---------------------------------------------------------------------------
-# 2. Against ERA5: the edge's latitude, and the verdicts of ERA5 among the members
+# 2. Against ERA5: the edge's latitude
 # ---------------------------------------------------------------------------
 
 def plot_edge_latitudes(edges_tree, era5_da, seasons, ax=None):
@@ -236,23 +234,3 @@ def plot_edge_latitudes(edges_tree, era5_da, seasons, ax=None):
     ax.grid(axis="x", visible=False)
     ax.yaxis.set_major_formatter(formatting.latitude_label)
     return ax
-
-
-def era5_verdict(cell_ds, diagnostic):
-    """``(ok, message)`` for one statistic of ERA5's extent test (notebook calc_04, section *Comparison with ERA5*) at one model and season.
-
-    ``ok`` is True (ERA5 inside the members' 5-95%), False (outside: the message says what that means for the
-    model) or None (no data, or too few members for the test to flag anything). For ``obs_evaluation.status_line``.
-
-    Args:
-        cell_ds (xr.Dataset): ``obs_evaluation.locate``'s result at one statistic and season, on (member).
-        diagnostic: The statistic's entry in ``sea_ice.ERA5_DIAGNOSTICS``.
-    """
-    if not bool(np.isfinite(cell_ds["era5"])) or not bool(cell_ds["members"].notnull().any()):
-        return None, "no data"
-    call = int(cell_ds["verdict"])
-    if call == 0 and not bool(cell_ds["testable"]):
-        return None, "too few members to test"
-    if call == 0:
-        return True, where_era5(cell_ds["percentile"])
-    return False, diagnostic.low if call < 0 else diagnostic.high

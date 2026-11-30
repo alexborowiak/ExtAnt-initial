@@ -6,7 +6,6 @@ answer is known): ``python tests/test_obs_evaluation.py 200``.
 """
 
 import sys
-from functools import partial
 
 import numpy as np
 import pandas as pd
@@ -18,8 +17,6 @@ if __name__ == "__main__":
 
 from extant import obs_evaluation as ev
 from extant.statistics import kde, trend
-from extant.statistics.moments import excess_kurtosis, skewness
-from extant.statistics.quantiles import quantile_range
 from extant.statistics.significance import pvalue_two_sided
 
 RNG = np.random.default_rng(42)
@@ -58,61 +55,23 @@ def test_anomalies_over_a_reference_period():
 
 
 # ---------------------------------------------------------------------------
-# 4. Locating ERA5
+# 4. Outside the members' 5-95% range, and field significance
 # ---------------------------------------------------------------------------
 
-def test_locate():
-    members = xr.DataArray(np.arange(1.0, 21.0), dims="member")  # 1..20
-    above = ev.locate(members, xr.DataArray(25.0))
-    assert float(above.percentile) == 100 and float(above.verdict) == 1
-    np.testing.assert_allclose(above.pvalue, 2 / 21)
-    np.testing.assert_allclose(above.pvalue, pvalue_two_sided(members, xr.DataArray(25.0), dim="member"))
-    middle = ev.locate(members, xr.DataArray(10.5))
-    assert float(middle.percentile) == 50 and float(middle.verdict) == 0
-    assert float(ev.locate(members, xr.DataArray(3.0)).percentile) == 100 * 2.5 / 20
-    assert np.isnan(ev.locate(members, xr.DataArray(np.nan)).percentile)
-    # 20 members can just reach p < 0.1 (2/21); 10 members cannot (2/11), so ERA5 beyond them all is untestable.
-    assert float(above.testable) == 1
-    few = ev.locate(members.isel(member=slice(0, 10)), xr.DataArray(25.0))
-    assert float(few.percentile) == 100 and float(few.verdict) == 0 and float(few.testable) == 0
+def test_outside_member_quantile_range():
+    """The docstring's example: members 1, ..., 20 have quantiles 1.95, 10.5 and 19.05."""
+    members = xr.DataArray(np.arange(1.0, 21.0), dims="member")
+    observed = xr.DataArray([19.5, 19.0, np.nan], dims="point")
+    result = ev.outside_member_quantile_range(members, observed)
+    np.testing.assert_allclose(result.quantiles, [1.95, 10.5, 19.05])
+    np.testing.assert_array_equal(result.outside, [1.0, 0.0, np.nan])
 
 
-# ---------------------------------------------------------------------------
-# 5. Moment test and field test
-# ---------------------------------------------------------------------------
-
-def _moment_tests(ens, obs):
-    """The moment test as notebook calc_03a runs it: each moment of the members and ERA5, then ``locate``."""
-    ds = xr.Dataset({"members": ens, "era5": obs})
-    detrended = ds.map(trend.detrend)
-    moments = [ds.mean("year"), detrended.std("year", ddof=1), detrended.map(skewness),
-               detrended.map(excess_kurtosis)]
-    return xr.concat([ev.locate(moment["members"], moment["era5"]) for moment in moments],
-                     dim=xr.Variable("statistic", ["mean", "std", "skewness", "kurtosis"]))
-
-
-def _statistic_tests(ens, obs):
-    """The other statistics as notebook calc_03a runs them."""
-    ds = xr.Dataset({"members": ens, "era5": obs})
-    detrended = ds.map(trend.detrend)
-    statistics = {
-        "trend": ds.map(trend.trend),
-        "width": detrended.map(partial(quantile_range, quantiles=(0.05, 0.95), dims=("year",))),
-        "lower_tail": detrended.map(partial(quantile_range, quantiles=(0.05, 0.5), dims=("year",))),
-        "upper_tail": detrended.map(partial(quantile_range, quantiles=(0.5, 0.95), dims=("year",))),
-    }
-    return xr.concat([ev.locate(values["members"], values["era5"]) for values in statistics.values()],
-                     dim=xr.Variable("statistic", list(statistics)))
-
-
-def test_locate_counts_only_members_with_values():
-    #(c): Models padded with NaN to a shared member dim (as tree_to_dataset leaves them) are tested against their own N
-    ens, obs = ev.align(*ev.simulate_ensemble(n_members=24, seed=2))
-    statistic = ens.std("year", ddof=1)
-    padded = statistic.reindex(member=np.arange(40))
-    alone, side_by_side = ev.locate(statistic, obs.std("year", ddof=1)), ev.locate(padded, obs.std("year", ddof=1))
-    for name in ("percentile", "pvalue", "verdict", "testable", "lower", "upper"):
-        xr.testing.assert_allclose(alone[name], side_by_side[name])
+def test_percent_area_outside_member_range():
+    """Outside over the points making up a quarter of the cos-latitude weighted area: 25%."""
+    lat = np.rad2deg(np.arccos([0.25, 0.75]))
+    outside = xr.DataArray([[1.0, 1.0], [0.0, 0.0]], dims=("lat", "lon"), coords={"lat": lat, "lon": [0.0, 90.0]})
+    np.testing.assert_allclose(ev.percent_area_outside_member_range(outside), 25)
 
 
 def _map_world(n_members=25, noise=1.0, seed=0):
@@ -127,39 +86,19 @@ def _map_world(n_members=25, noise=1.0, seed=0):
     return ev.align(ens, obs)
 
 
-def test_field_test_areas_equal_explicit_leave_one_out():
-    ens, obs = _map_world(n_members=23)
-    result = _moment_tests(ens, obs)
-    field = ev.field_test(result)
-    weights = np.cos(np.deg2rad(result.lat))
-    n = result.sizes["member"]
-
-    def area(flagged):
-        return 100 * flagged.astype(float).weighted(weights).mean(("lat", "lon"))
-
-    members = result["members"]
-    era5 = sum(ev.locate(members.drop_isel(member=j), result["era5"]).verdict != 0 for j in range(n)) / n
-    np.testing.assert_allclose(field["flagged_area"], area(era5))
-    for i in (0, 7, n - 1):
-        pseudo = ev.locate(members.drop_isel(member=i), members.isel(member=i, drop=True)).verdict != 0
-        np.testing.assert_allclose(field["pseudo_flagged_area"].isel(member=i), area(pseudo))
-
-
-def test_field_test_calibration():
-    # A perfect model fails the field test about alpha of the time; one with too much noise fails for std.
-    perfect = [ev.field_test(_moment_tests(*_map_world(seed=seed))).field_verdict for seed in range(60)]
-    assert float(xr.concat(perfect, "world").mean()) < 2 * ev.ALPHA
-    noisy = ev.field_test(_moment_tests(*_map_world(noise=1.6)))
-    assert bool((noisy.field_verdict.sel(statistic="std") == 1).all())
-
-
-def test_field_test_untestable_is_nan():
-    field = ev.field_test(_moment_tests(*_map_world(n_members=15)))
-    assert bool(field.field_verdict.isnull().all()) and bool(field.flagged_area.isnull().all())
+def test_field_significance():
+    """A model with too much noise has ERA5's standard deviation below its members' 5% over much of the map, more than
+    the members are by chance; a perfect model is field significant about 10% of the time."""
+    ens, obs = _map_world(noise=1.6)
+    noisy = ev.outside_member_range_with_field_significance(ens.std("year"), obs.std("year"))
+    assert bool(noisy.field_significant.all())
+    perfect = [ev.outside_member_range_with_field_significance(ens.std("year"), obs.std("year")).field_significant
+               for ens, obs in (_map_world(seed=seed) for seed in range(20))]
+    assert float(xr.concat(perfect, "world").mean()) < 0.3
 
 
 # ---------------------------------------------------------------------------
-# 6. Rank histograms
+# 5. Rank histograms
 # ---------------------------------------------------------------------------
 
 def _explicit_leave_one_out_counts(ens, obs):
@@ -211,6 +150,8 @@ def test_rank_histogram_test_shapes_and_frequencies():
     np.testing.assert_allclose(pooled.obs_frequency.sum("rank"), 100)
     np.testing.assert_allclose(pooled.pseudo_frequency.sum("rank"), 100)
     assert "season" in ev.rank_histogram_test(ens, obs).percentile.dims
+    #(c): ERA5's p-value is the two-sided rank p-value among the pseudo-observations' summaries
+    np.testing.assert_allclose(pooled.pvalue, pvalue_two_sided(pooled.members, pooled.era5, dim="member"))
 
 
 # ---------------------------------------------------------------------------
@@ -240,7 +181,7 @@ def test_plume_outside_frequency():
 # ---------------------------------------------------------------------------
 
 # ---------------------------------------------------------------------------
-# 9. Spatial evaluation (Suarez-Gutierrez et al., 2021, section 2.2.2)
+# 8. Spatial evaluation (Suarez-Gutierrez et al., 2021, section 2.2.2)
 # ---------------------------------------------------------------------------
 
 #(t): 60 independent grid points, one per "season" of the toy ensembles
@@ -279,6 +220,14 @@ def test_spatial_evaluation_of_a_perfect_model_matches_theory():
     assert (whole.n_years == 35).all() and (whole.n_members == 50)
 
 
+def test_spatial_evaluation_signal_and_noise_bias():
+    """A model warming too fast has ERA5's trend below its members' 5-95% range (+1); too much noise, its detrended
+    standard deviation (+1)."""
+    signal, _ = _spatial(trend=2.0)
+    noise, _ = _spatial(noise=2.0)
+    assert float((signal.signal_bias == 1).mean()) > 0.9 and float((noise.noise_bias == 1).mean()) > 0.9
+
+
 def test_perfect_model_thresholds():
     """Not in the paper: each member against the others sets the thresholds, so a perfect model passes ~90%."""
     whole, _ = _spatial(thresholds="perfect_model")
@@ -308,17 +257,20 @@ def test_adequate_area_and_count():
 
 
 def calibration(n_worlds=100, n_members=40):
-    """Fraction of synthetic worlds in which each test flags each scenario (a perfect model: ~ALPHA)."""
+    """Fraction of synthetic worlds in which each check flags each scenario (a perfect model: ~10%)."""
     table = {}
     for scenario, kwargs in ev.SCENARIOS.items():
         flags = []
         for seed in range(n_worlds):
             ens, obs = ev.align(*ev.simulate_ensemble(n_members=n_members, seed=seed, **kwargs))
-            tests = xr.concat([_moment_tests(ens, obs), _statistic_tests(ens, obs)], dim="statistic")
+            ds = xr.Dataset({"members": ens, "era5": obs})
+            statistics = xr.concat([ds.mean("year"), ds.map(trend.detrend).std("year", ddof=1), ds.map(trend.trend)],
+                                   dim=xr.Variable("statistic", ["mean", "std", "trend"]))
+            outside = ev.outside_member_quantile_range(statistics["members"], statistics["era5"])["outside"]
             ranks_a = ev.rank_histogram_test(ens, obs, "anomaly", ("year", "season"), keep_histograms=False)
             ranks_d = ev.rank_histogram_test(ens, obs, "detrended", ("year", "season"), keep_histograms=False)
-            row = {f"{s} (per season)": float((tests.verdict.sel(statistic=s) != 0).mean())
-                   for s in tests.statistic.values}
+            row = {f"{s} outside 5-95% (per season)": float(outside.sel(statistic=s).mean())
+                   for s in outside.statistic.values}
             row.update({
                 "rank dispersion (anomaly)": float(ranks_a.verdict.sel(statistic="dispersion") != 0),
                 "rank dispersion (detrended)": float(ranks_d.verdict.sel(statistic="dispersion") != 0),

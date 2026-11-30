@@ -15,8 +15,6 @@ calc_04 (section *Seasonal Means, Extent and Ice Edge*) puts the sea ice on the 
 
 import numpy as np
 
-from . import obs_evaluation as ev
-
 #(t): Mean radius of the Earth (km); areas are in km²
 EARTH_RADIUS = 6371.0
 
@@ -25,18 +23,6 @@ def cap_area(lat):
     """Area (km²) of the Earth south of ``lat`` (degrees): 2πR²(1 + sin φ)."""
     return 2 * np.pi * EARTH_RADIUS ** 2 * (1 + np.sin(np.deg2rad(lat)))
 
-
-#(t): How the figures label ERA5's tests of the extent (notebook calc_04, section *Comparison with ERA5*), and what each means for the model
-#(t): when ERA5 falls below (low) or above (high) its members: the mean of the extent, the year-to-year spread of
-#(t): the detrended extent, and the linear trend
-ERA5_DIAGNOSTICS = {
-    "mean": ev.Diagnostic("Mean extent", "million km²", "model has too much ice", "model has too little ice",
-                          treatment="raw"),
-    "std": ev.Diagnostic("Year-to-year std", "million km²", "model too variable", "model not variable enough",
-                         treatment="detrended"),
-    "trend": ev.Diagnostic("Trend", "million km² per decade", "model's trend too positive",
-                           "model's trend too negative", treatment="raw"),
-}
 
 #(t): The zones a cell can be in, comparing an experiment's final years with hist-nat's: open water in both, ice (at
 #(t): least config.ICE_THRESHOLD %) in both, ice in hist-nat only (lost), in the experiment only (gained), or the

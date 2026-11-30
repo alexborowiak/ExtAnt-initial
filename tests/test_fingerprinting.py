@@ -24,15 +24,21 @@ def test_weighted_single_forcing():
     np.testing.assert_allclose(fp.ols_covariance(X, C, C), [[0.8]])
 
 
-def test_flatten_round_trip():
-    table = xr.DataArray(np.arange(6.0).reshape(2, 3), dims=("region", "season"),
-                         coords={"region": ["Peninsula", "East"], "season": ["DJF", "MAM", "JJA"]})
-    vector = fp.flatten(table)
-    #(c): Region-major: every season of the first region before the second
-    assert list(vector.values) == [0, 1, 2, 3, 4, 5]
-    assert list(vector["region"].values[:3]) == ["Peninsula"] * 3
-    back = fp.unflatten(vector).sel(region=table["region"], season=table["season"])
-    xr.testing.assert_identical(back, table)
+def test_fit_each_over_models_and_products():
+    rng = np.random.default_rng(7)
+    y = xr.DataArray(rng.normal(size=(5, 2)), dims=("entry", "obs"), coords={"obs": ["a", "b"]})
+    prints = xr.DataArray(rng.normal(size=(1, 5, 2)), dims=("signal", "entry", "model"),
+                          coords={"signal": ["ALL"], "model": ["A", "B"]})
+    #(c): Model B has no fingerprint (an experiment missing), so no β
+    prints = prints.where(prints["model"] == "A")
+    n_eff = xr.DataArray([[10.0, 20.0]], dims=("signal", "model"), coords={"signal": ["ALL"], "model": ["A", "B"]})
+    beta = fp.fit_each(y, prints, n_eff, np.eye(5), "tls")
+    assert dict(beta.sizes) == {"obs": 2, "model": 2, "signal": 1}
+    #(c): Each product and model gets fit's β on that product's vector and that model's fingerprint
+    expected = fp.fit_tls(y.sel(obs="b").values, prints.sel(model="A").transpose("entry", "signal").values, np.eye(5),
+                          [10.0])
+    np.testing.assert_allclose(beta.sel(obs="b", model="A").values, expected)
+    assert beta.sel(model="B").isnull().all()
 
 
 def _synthetic_problem(rng, n=12, k=2, beta=(1.0, 0.5), n_eff=(20.0, 5.0)):

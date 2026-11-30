@@ -1,8 +1,6 @@
 """Smoke tests: every panel draws without error on small synthetic inputs, on the axes of ``charts``, as the notebooks
 draw them."""
 
-from functools import partial
-
 import numpy as np
 import pytest
 import xarray as xr
@@ -15,8 +13,6 @@ import matplotlib.pyplot as plt  # noqa: E402
 from extant import obs_evaluation as ev  # noqa: E402
 from extant.statistics import trend  # noqa: E402
 from extant.statistics import significance as sig  # noqa: E402
-from extant.statistics.moments import excess_kurtosis, skewness  # noqa: E402
-from extant.statistics.quantiles import quantile_range  # noqa: E402
 from extant.utils import datatree  # noqa: E402
 from extant.plots import charts, obs_evaluation as evp  # noqa: E402
 from extant import response_change as rc  # noqa: E402
@@ -36,38 +32,14 @@ def _axes(n_rows, n_cols, sharex=False, sharey=False, **size):
     return fig.add_gridspec(n_rows, n_cols).subplots(sharex=sharex, sharey=sharey, squeeze=False)
 
 
-def _tests(statistics):
-    """``ev.locate`` of each statistic (members and ERA5 in one Dataset), along a statistic dim, as in notebook calc_03a."""
-    return xr.concat([ev.locate(values["members"], values["era5"]) for values in statistics.values()],
-                     dim=xr.Variable("statistic", list(statistics)))
-
-
 @pytest.fixture(scope="module")
 def point():
-    """Two toy models at one point, as notebook calc_03a has them: members and ERA5 on the same samples, side by side."""
+    """Two toy models at one point, as notebook calc_03b has them: members and ERA5 on the same samples, /<model>."""
     nodes = {}
     for name, n, kwargs in (("A", 25, {}), ("B", 30, {"noise": 1.6})):
         ens, obs = ev.align(*ev.simulate_ensemble(n_members=n, seed=n, **kwargs))
-        nodes[f"{name}/historical"] = xr.Dataset({"members": ens, "era5": obs})
+        nodes[name] = xr.Dataset({"members": ens, "era5": obs})
     return xr.DataTree.from_dict(nodes)
-
-
-@pytest.fixture(scope="module")
-def tests(point):
-    """The moment test and the other statistics of every model, on (model, statistic, season)."""
-    point_ds = datatree.tree_to_dataset(point, dims=["model", "experiment"]).sel(experiment="historical", drop=True)
-    detrended_ds = point_ds.map(trend.detrend)
-    moments = _tests({
-        "mean": point_ds.mean("year"),
-        "std": detrended_ds.std("year", ddof=1),
-        "skewness": detrended_ds.map(skewness),
-        "kurtosis": detrended_ds.map(excess_kurtosis),
-    }).assign_coords(treatment=("statistic", ["raw", "detrended", "detrended", "detrended"]))
-    others = _tests({
-        "trend": point_ds.map(trend.trend),
-        "width": detrended_ds.map(partial(quantile_range, dims=("year",))),
-    }).assign_coords(treatment=("statistic", ["raw", "detrended"]))
-    return moments, others
 
 
 def _ranks(point, treatment, pool_dims=("year", "season"), keep_histograms=True):
@@ -76,45 +48,44 @@ def _ranks(point, treatment, pool_dims=("year", "season"), keep_histograms=True)
         if ds.data_vars else ds)
 
 
-def test_distribution_panels(point, tests):
-    moments, _ = tests
-    one = point["A/historical"].to_dataset()
+def test_distribution_panels(point):
+    one = point["A"].to_dataset()
     summaries = ev.distribution_summary(one["members"], one["era5"], ("raw", "anomaly", "detrended"))
     axes = _axes(1, 3)
     evp.plot_kde(summaries["raw"].sel(season="DJF"), ax=axes[0, 0])
     evp.plot_kde(summaries["anomaly"].sel(season="DJF"), ax=axes[0, 1], members=False)
     evp.plot_qq(summaries["anomaly"].sel(season="DJF"), ax=axes[0, 2])
-    ok, message = evp.verdict(moments.sel(model="A", season="DJF"), evp.KDE_STATISTIC["anomaly"])
-    evp.status_line(axes[0, 1], 0.98, 0.97, ok, message, ha="right")
     axes[0, 0].figure.legend(handles=evp.distribution_legend_handles(), loc="outside lower center")
     #(c): On its own figure too
     assert evp.plot_qq(summaries["detrended"].sel(season="JJA")) is not None
 
 
 def test_plume_panels(point):
-    plumes = {node.parent.name: ev.ensemble_plume(node["members"], node["era5"], "anomaly") for node in point.leaves}
+    plumes = {node.name: ev.ensemble_plume(node["members"], node["era5"], "anomaly") for node in point.leaves}
     axes = _axes(1, 2, sharey=True)
     evp.plot_plume(plumes["A"].sel(season="DJF"), ax=axes[0, 0], context=plumes["B"].sel(season="DJF"))
     evp.plot_plume(plumes["B"].sel(season="DJF"), ax=axes[0, 1], note=False)
     assert len(evp.plume_legend_handles(context=True)) == len(evp.plume_legend_handles()) + 2
 
 
-def test_statistic_and_rank_panels(point, tests):
-    moments, others = tests
-    axes = _axes(2, 4)
-    evp.member_strips_grid(moments.sel(model="A", season=["DJF", "JJA"]), "season", axes=axes)
-    assert evp.statistic_title(moments, "std").endswith("detrended anomalies")
-    evp.member_strips_grid(others.sel(model="A"), "season", statistics=["trend", "width"])
+def test_member_strip_and_rank_panels(point):
+    #(c): The member strip: every member's value, ERA5's and the members' 5%, 50% and 95%
+    members = point["A"]["members"].sel(season="DJF").std("year")
+    quantiles = members.quantile([0.05, 0.5, 0.95], "member").values
+    strip = xr.Dataset({"members": members, "era5": point["A"]["era5"].sel(season="DJF").std("year"),
+                        "lower": quantiles[0], "median": quantiles[1], "upper": quantiles[2]})
+    evp.plot_member_strip(strip, ax=_axes(1, 1)[0, 0])
+    assert len(evp.member_strip_legend_handles()) == 4
 
     ranks = {label: _ranks(point, treatment) for label, treatment in
              (("Raw values", "raw"), ("Anomalies", "anomaly"), ("Detrended anomalies", "detrended"))}
     axes = _axes(1, 3)
     for ax, tree in zip(axes[0], ranks.values()):
-        evp.plot_rank_histogram(tree["A/historical"].to_dataset(), ax=ax)
-    evp.plot_grouped_rank_histogram(ranks["Anomalies"]["B/historical"].to_dataset())
+        evp.plot_rank_histogram(tree["A"].to_dataset(), ax=ax)
+    evp.plot_grouped_rank_histogram(ranks["Anomalies"]["B"].to_dataset())
 
     #(c): The rank test step by step
-    one = point["A/historical"].to_dataset().sel(season="DJF")
+    one = point["A"].to_dataset().sel(season="DJF")
     members, era5 = one["members"] - one["members"].mean("year"), one["era5"] - one["era5"].mean("year")
     result = ev.rank_histogram_test(members, era5, "anomaly")
     years = evp.anatomy_years(result)
@@ -123,30 +94,33 @@ def test_statistic_and_rank_panels(point, tests):
     evp.plot_rank_through_time(result, years)
 
 
-def test_summaries(point, tests):
-    moments, others = tests
-    seasonal = datatree.tree_to_dataset(_ranks(point, "anomaly", ("year",), False), dims=["model", "experiment"])
-    rank_rows = seasonal.sel(experiment="historical", drop=True)[["percentile", "verdict", "testable"]]
-    rank_rows = rank_rows.sel(statistic=["rank_trend", "dispersion"]).drop_vars(["label", "units"])
-    rank_rows = rank_rows.assign_coords(statistic=["rank_trend", "dispersion (anomaly)"])
-    table = xr.concat([moments[["percentile", "verdict", "testable"]], others[["percentile", "verdict", "testable"]],
-                       rank_rows], dim="statistic")
+def test_summaries(point):
+    #(c): The rank tests' table, as notebook calc_03b makes it
+    anomaly = datatree.tree_to_dataset(_ranks(point, "anomaly", ("year",), False), dims=["model"])
+    detrended = datatree.tree_to_dataset(_ranks(point, "detrended", ("year",), False), dims=["model"])
+    columns = ["percentile", "verdict", "testable"]
+    table = xr.concat([
+        anomaly[columns].sel(statistic=["rank_trend", "dispersion"]).drop_vars(["label", "units"])
+        .assign_coords(statistic=["rank_trend", "dispersion (anomaly)"]),
+        detrended[columns].sel(statistic=["dispersion"]).drop_vars(["label", "units"])
+        .assign_coords(statistic=["dispersion (detrended)"]),
+    ], dim="statistic")
     axes = _axes(1, 1, n_legends=0, n_colorbars=1)
-    image = evp.plot_scorecard(table, ax=axes[0, 0])
+    image = evp.plot_scorecard(table, statistics=evp.SCORECARD_STATISTICS, ax=axes[0, 0])
     plt.colorbar(image, ax=axes, location="bottom", shrink=0.6)
     axes = _axes(1, 2)
     for ax, season in zip(axes[0], ["DJF", "JJA"]):
         evp.plot_signal_noise(table, season, ax=ax)
-        evp.plot_signal_noise(table, season, y="width")
-    assert "trend" in evp.signal_noise_label("trend").lower()
+    assert "rank trend" in evp.signal_noise_label("rank_trend").lower()
     #(c): An unknown statistic (an experiment, say) is its own label
-    evp.plot_scorecard(table.sel(statistic=["mean"]).assign_coords(statistic=["hist-nat"]))
+    evp.plot_scorecard(table.sel(statistic=["rank_trend"]).assign_coords(statistic=["hist-nat"]))
 
-    #(c): The toy scenarios: one row, as notebook plot_01b draws each
+    #(c): The toy scenarios: one row, as notebook calc_03b draws each
     demo = xr.concat([xr.Dataset(dict(zip(("members", "era5"), ev.simulate_ensemble(n_members=20, **kwargs))))
                       for kwargs in ev.SCENARIOS.values()], dim=xr.Variable("scenario", list(ev.SCENARIOS)))
-    detrended = demo.map(trend.detrend)
-    demo_tests = _tests({"mean": demo.mean("year"), "std": detrended.std("year", ddof=1)})
+    statistics = xr.concat([demo.mean("year"), demo.map(trend.detrend).std("year", ddof=1), demo.map(trend.trend)],
+                           dim=xr.Variable("statistic", ["mean", "std", "trend"]))
+    demo_outside = ev.outside_member_quantile_range(statistics["members"], statistics["era5"])["outside"]
     anomaly_ranks = ev.rank_histogram_test(demo["members"], demo["era5"], "anomaly", ("year", "season"))
     detrended_ranks = ev.rank_histogram_test(demo["members"], demo["era5"], "detrended", ("year", "season"))
     scenario = list(ev.SCENARIOS)[0]
@@ -155,8 +129,9 @@ def test_summaries(point, tests):
                    ax=axes[0, 0])
     evp.plot_grouped_rank_histogram(anomaly_ranks.sel(scenario=scenario), ax=axes[0, 1], statistics=("dispersion",))
     evp.plot_grouped_rank_histogram(detrended_ranks.sel(scenario=scenario), ax=axes[0, 2], statistics=("dispersion",))
-    evp.plot_percentile_ladder(demo_tests.sel(scenario=scenario, season="DJF"), anomaly_ranks.sel(scenario=scenario),
-                               detrended_ranks.sel(scenario=scenario), ax=axes[0, 3])
+    evp.plot_verdicts(demo_outside.sel(scenario=scenario, season="DJF"), anomaly_ranks.sel(scenario=scenario),
+                      detrended_ranks.sel(scenario=scenario), ax=axes[0, 3])
+    assert len(axes[0, 3].lines) == 6
     assert len(evp.scenario_legend_handles()) == 7
 
 
@@ -501,7 +476,6 @@ def test_paper_figures_fit_the_page_and_ranges_are_checked(tmp_path):
 
 
 def test_fingerprinting_panels():
-    from extant import fingerprinting as fp
     from extant.plots import fingerprinting as fpp
 
     rng = np.random.default_rng(3)
@@ -509,19 +483,19 @@ def test_fingerprinting_panels():
                          coords=dict(region=["R1", "R2"], season=["DJF", "JJA"]))
     image = fpp.plot_entry_table(table, dict(levels=np.linspace(-1, 1, 5), cmap="RdBu_r", label="trend"))
     assert image.get_array().shape == (2, 2)
-    betas = fp.fit_table({("2 signals", "ols"): {"beta": [1, 0.5], "lower": [0.5, 0], "upper": [1.5, 1]},
-                          ("2 signals", "tls"): {"beta": [1.1, 0.4], "lower": [0.4, -0.2], "upper": [1.8, 1.1]}},
-                         {"2 signals": ["ANT", "NAT"]})
-    fpp.plot_scaling_factors(betas.sel(set="2 signals"))
-    attributable = xr.Dataset({"trend": table.expand_dims(signal=["ANT", "NAT"])})
-    attributable = attributable.assign(lower=attributable["trend"] - 0.1, upper=attributable["trend"] + 0.1)
-    ax = fpp.plot_attributable_trends(table.sel(region="R1"), attributable.sel(region="R1"))
+    #(c): One signal set: beta and the 5th and 95th percentile of its trials, each fit and signal
+    signals = dict(signal=["ANT", "NAT"])
+    beta = xr.DataArray([[1.0, 0.5], [1.1, 0.4]], dims=("fit", "signal"), coords=dict(fit=["ols", "tls"], **signals))
+    set_ds = xr.Dataset({"beta": beta, "trial_quantiles": xr.concat([beta - 0.5, beta + 0.5], "quantile")
+                         .assign_coords(quantile=[0.05, 0.95])})
+    fpp.plot_scaling_factors(set_ds)
+    trend = table.sel(region="R1").expand_dims(**signals)
+    attributable = xr.Dataset({"trend": trend, "trial_quantiles": xr.concat([trend - 0.1, trend + 0.1], "quantile")})
+    ax = fpp.plot_attributable_trends(table.sel(region="R1"), attributable, "ERA5")
     assert sorted(ax.get_legend_handles_labels()[1]) == ["ANT", "ERA5", "NAT"]
-    beta = betas.sel(set="2 signals", fit="tls")
-    each = xr.DataArray(rng.normal(size=(2, 2)), dims=("model", "signal"), coords=dict(model=["A", "B"],
-                                                                                         signal=["ANT", "NAT"]))
-    fpp.plot_model_betas(beta, each, each)
+    each = xr.DataArray(rng.normal(size=(2, 2)), dims=("model", "signal"), coords=dict(model=["A", "B"], **signals))
+    fpp.plot_model_betas(set_ds.sel(fit="tls"), each, each)
     matrix = xr.DataArray(np.eye(2), dims=("signal", "signal_2"), coords=dict(signal=["ANT", "NAT"],
                                                                                signal_2=["ANT", "NAT"]))
     fpp.plot_correlations(matrix)
-    fpp.plot_residual_null({"statistic": 3.0, "null": rng.chisquare(4, 200), "pvalue": 0.4})
+    fpp.plot_residual_null(3.0, rng.chisquare(4, 200))

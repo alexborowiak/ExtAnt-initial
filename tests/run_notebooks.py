@@ -49,8 +49,9 @@ NOTEBOOKS = REPO / "notebooks"
 JASMIN = "(JASMIN)"
 
 #(t): The sections that need JASMIN, by notebook (headings no longer say so): the cluster, the raw data and the
-#(t): full-data opening sections, calc_01's conversion, test sample and SAM index, and the year-to-year correlation
-#(t): (which needs the full seasonal temperature) where it is made (calc_04) and drawn (plot_02, plot_03c)
+#(t): full-data opening sections, calc_01's conversion, test sample and SAM index, calc_03's stations (their files are on
+#(t): JASMIN only) and what is worked out from them, and the year-to-year correlation (which needs the full seasonal
+#(t): temperature) where it is made (calc_04) and drawn (plot_02, plot_03c)
 JASMIN_SECTIONS = {
     "calc_01_process_data": {"Dask Cluster", "LESFMIP Files to Monthly Stores",
                              "Regridding Target (LESFMIP target grid)", "ERA5 Hourly Files to Monthly Means",
@@ -58,6 +59,8 @@ JASMIN_SECTIONS = {
     "calc_02a_width_change": {"Dask Cluster", "Full data"},
     "calc_02b_mean_change": {"Dask Cluster", "Full data"},
     "calc_02c_probability_ratios": {"Dask Cluster", "Full data"},
+    "calc_03_obs_evaluation": {"Full data", "Stations", "Moment Tests at the Stations",
+                               "Signal, Noise and S/N of the Observations"},
     "calc_03a_era5_moment_test": {"Full data"},
     "calc_03b_era5_rank_histograms": {"Full data"},
     "calc_03c_observed_change": {"Dask Cluster", "Full data"},
@@ -68,7 +71,6 @@ JASMIN_SECTIONS = {
     "plot_01a_era5_distributions_and_plumes": {"Full data"},
     "plot_01b_era5_point_tests": {"Full data"},
     "plot_01c_era5_maps": {"Full data"},
-    "plot_01d_observed_change": {"Full data"},
     "plot_02_sea_ice": {"Full data", "Year-to-year correlation"},
     "plot_03a_mean_and_signal_to_noise": {"Full data"},
     "plot_03b_quantiles_and_width": {"Full data"},

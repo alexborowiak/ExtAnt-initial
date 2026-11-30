@@ -42,8 +42,10 @@ def split_time(da, parts=("year", "season"), dim="time"):
     A rolling window over ``year`` then moves N years within one season,
     rather than N seasons. Component values come from the time labels, so
     DJF takes the year of its December under ``QS-DEC``. Combinations absent
-    from the record are NaN. Each new dim is sorted by its own values, so
-    seasons come out alphabetically (DJF, JJA, MAM, SON), not in calendar order.
+    from the record are NaN. Each new dim is sorted by its own values, except
+    ``season``, which is put in calendar order (DJF, MAM, JJA, SON). The new
+    dims carry none of the time axis' encoding, so data opened from a store
+    can be saved again once it is split.
 
     Args:
         da (xr.DataArray | xr.Dataset): Data with a datetime ``dim``.
@@ -54,11 +56,17 @@ def split_time(da, parts=("year", "season"), dim="time"):
         The same data with ``dim`` replaced by one dim per entry in ``parts``.
     """
     parts = tuple(parts)
-    return (
-        da.assign_coords({p: getattr(da[dim].dt, p) for p in parts})
+    #(c): .dt copies the time axis' encoding onto each part: the "days since ..." units and number dtype of the store
+    #(c): the data was opened from. A season is a string and cannot be saved as that number, so the encoding is dropped
+    split = (
+        da.assign_coords({p: getattr(da[dim].dt, p).drop_encoding() for p in parts})
         .set_index({dim: parts})
         .unstack(dim)
     )
+    #(c): unstack sorts the seasons alphabetically (DJF, JJA, MAM, SON); back into calendar order, as in SEASON_MIDDLE
+    if "season" in parts:
+        split = split.sel(season=list(SEASON_MIDDLE["season"].values))
+    return split
 
 
 def seasonal_means(monthly, dim="time", min_months=3):

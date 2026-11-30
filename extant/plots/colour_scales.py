@@ -26,9 +26,10 @@ Sections
 --------
 1. Scales that depend on something: S/N bands, p-values, model counts, named classes, probability ratios, ERA5's
    percentile
-2. One scale per quantity: ``TEMPERATURE``, ``CHANGE``, ``FORCED_WARMING``, ``NOISE``, ``SPREAD``, ``SPREAD_CHANGE``,
-   ``VARIANCE_CHANGE``, ``LINEAR_SIGNAL``, ``LINEAR_NOISE``, ``TAIL``, ``SN``, ``PVALUE``, ``CLASSES``, ``JOINT`` (and
-   ``JOINT_KEY``), and the sea ice's ``CONCENTRATION``, ``CONCENTRATION_CHANGE`` and ``ICE_CORRELATION``
+2. One scale per quantity: ``TEMPERATURE``, ``CHANGE``, ``FORCED_WARMING``, ``NOISE``, ``TREND``, ``SPREAD``,
+   ``SPREAD_CHANGE``, ``VARIANCE_CHANGE``, ``LINEAR_SIGNAL``, ``LINEAR_NOISE``, ``TAIL``, ``SN``, ``PVALUE``,
+   ``CLASSES``, ``JOINT`` (and ``JOINT_KEY``), and the sea ice's ``CONCENTRATION``, ``CONCENTRATION_CHANGE`` and
+   ``ICE_CORRELATION``
 3. Checking a scale's range (``saturation``)
 """
 
@@ -124,19 +125,17 @@ def majority_scale(n_models, label="Number of models"):
                 ticklabels=[str(k) if k % step == 0 else '' for k in range(n_models + 1)], label=label)
 
 
-def consistent_scale(n_models, label="Models with ERA5 inside their members' 5-95% range"):
-    """How many models are consistent with ERA5, from brown (none) to green (all). One class per count."""
-    return dict(levels=np.arange(-0.5, n_models + 1.5),
-                cmap=ListedColormap(plt.get_cmap("BrBG")(np.linspace(0, 1, n_models + 1 + 2)[1:-1])), extend="neither",
-                ticks=range(n_models + 1), label=label)
+def pass_count_scale(n_models, label="Models that pass"):
+    """For maps of how many models pass a check: one class per count, reds up to half the models, blues above half.
 
-
-def adequate_scale(n_models):
-    """How many models have no problem in the spatial evaluation, of the ``n_models`` tested: white for none, a darker blue
-    for each model more. One class per count."""
-    return dict(levels=np.arange(-0.5, n_models + 1),
-                cmap=ListedColormap(["#ffffff", *plt.get_cmap("Blues")(np.linspace(0.3, 1, max(n_models, 1)))]),
-                extend="neither", ticks=range(n_models + 1), label=f"Models with no problem (of the {n_models} tested)")
+    Example: ``pass_count_scale(18)``: 0 to 9 in reds (darkest at 0), 10 to 18 in blues (darkest at 18).
+    """
+    half_edge = np.floor(0.5 * n_models) + 0.5
+    levels, cmap = banded_colormap([
+        Band(-0.5, half_edge, "Reds", 0.9, 0.2),
+        Band(half_edge, n_models + 0.5, "Blues", 0.2, 0.9),
+    ], levels=np.arange(-0.5, n_models + 1))
+    return dict(levels=levels, cmap=cmap, extend="neither", ticks=np.arange(n_models + 1), label=label)
 
 
 def class_scale(names, colors, label="", wrap=14):
@@ -193,6 +192,10 @@ def percentile_scale(label="ERA5's percentile among the members"):
 TEMPERATURE = dict(levels=np.arange(-60, 11, 5), cmap="RdBu_r", extend="both", ticks=np.arange(-60, 11, 15),
                    label="Near-surface air temperature (°C)")
 
+#(t): Whether a value is outside the members' 5-95% range (1, dark) or within it (0, light)
+OUTSIDE = dict(levels=[-0.5, 0.5, 1.5], cmap=ListedColormap(["#f0efec", "#a6272a"]), extend="neither", ticks=[0, 1],
+               ticklabels=["within the members' 5-95% range", "outside"])
+
 #(t): A change in the mean or a quantile
 CHANGE = dict(levels=np.arange(-3, 3.1, 0.5), cmap="RdBu_r", extend="both", label="Anomaly (°C)")
 
@@ -204,6 +207,9 @@ FORCED_WARMING = dict(levels=_warming_levels, cmap=_warming_cmap, extend="both",
 
 #(t): The year-to-year noise
 NOISE = dict(levels=np.arange(0, 4.1, 0.5), cmap="viridis", extend="max", label="Standard deviation (°C)")
+
+#(t): A linear trend (least-squares fit)
+TREND = dict(levels=np.round(np.arange(-1, 1.01, 0.2), 2), cmap="RdBu_r", extend="both", label="Trend (°C per decade)")
 
 #(t): The width Q95 - Q05, and its change
 SPREAD = dict(levels=np.arange(0, 13, 1), cmap="viridis", extend="max", label="Spread (°C)")

@@ -4,8 +4,7 @@ import numpy as np
 import pytest
 import xarray as xr
 
-from extant import obs_evaluation as ev
-from extant.statistics import records, trend
+from extant.statistics import records
 from extant import observed_change as oc
 
 RNG = np.random.default_rng(8)
@@ -37,16 +36,6 @@ def world():
     return ensembles, obs
 
 
-def test_detection_class():
-    verdicts = xr.DataArray([0, 0, 1, 1], dims="point")
-    historical = xr.Dataset({"verdict": xr.DataArray([0, 1, 0, 1], dims="point")})
-    hist_nat = xr.Dataset({"verdict": verdicts})
-    np.testing.assert_array_equal(oc.detection_class(historical, hist_nat).values, [0, 3, 1, 2])
-    # A test with too few members to flag anything leaves the point unclassified.
-    hist_nat["testable"] = xr.DataArray([1, 0, 1, 1], dims="point")
-    np.testing.assert_array_equal(oc.detection_class(historical, hist_nat).values, [0, np.nan, 1, 2])
-
-
 def test_record_curves(world):
     ensembles, obs = world
     curves = oc.record_curves(ensembles, obs)
@@ -55,33 +44,3 @@ def test_record_curves(world):
     np.testing.assert_allclose(final.sel(kind="lows"), float(records.record_lows(obs).sum()))
     np.testing.assert_allclose(curves["expected"].isel(year=-1), 4 * records.expected_records(YEARS.size))
     assert set(curves["members"].experiment.values) == set(ensembles)
-
-
-def _trend_test(ensemble, obs):
-    """ERA5's trend among the members, as notebook calc_03a tests it."""
-    members, era5 = ev.align(ensemble, obs)
-    return ev.locate(trend.trend(members), trend.trend(era5))
-
-
-def test_trend_among_each_experiment(world):
-    ensembles, obs = world
-    # The observed trend is 0.7x the forced trend: below historical's members, above hist-nat's.
-    assert float(_trend_test(ensembles["historical"], obs).verdict.mean()) == -1
-    assert float(_trend_test(ensembles["hist-nat"], obs).verdict.mean()) == 1
-
-
-def test_detection_classes_on_a_map():
-    # ERA5 warms like historical and unlike hist-nat: detected everywhere, and consistent bar chance flags.
-    rng = np.random.default_rng(3)
-    coords = {"year": YEARS, "season": SEASONS, "lat": [-80.0, -70.0], "lon": [0.0, 90.0, 180.0]}
-    shape = tuple(len(v) for v in coords.values())
-    trend = xr.DataArray(np.arange(YEARS.size) / 10, dims="year", coords={"year": YEARS})
-
-    def run(n, slope):
-        return slope * trend + xr.DataArray(0.3 * rng.standard_normal((n, *shape)), dims=("member", *coords),
-                                            coords=coords)
-
-    obs = trend + xr.DataArray(0.3 * rng.standard_normal(shape), dims=tuple(coords), coords=coords)
-    classes = oc.detection_class(_trend_test(run(30, 1.0), obs), _trend_test(run(25, 0.0), obs))
-    assert bool(classes.isin([1, 2]).all())
-    assert float((classes == 1).mean()) > 0.7

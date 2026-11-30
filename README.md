@@ -12,6 +12,7 @@ notebooks/
     calc_02a_width_change.ipynb              the forced response, each method explained, saving every result: the SAM phases, the quantiles, the width (hist-nat bootstrap) and its tails, zonal means and additivity
     calc_02b_mean_change.ipynb               ... the mean (four tests), signal to noise, the additivity of the mean and its zonal means
     calc_02c_probability_ratios.ipynb        ... probability ratios and the shift-only ratio, on maps and by SAM phase
+    calc_03_obs_evaluation.ipynb             are the observations within the range of each model's members? the moment test (trend and detrended standard deviation, with the side a model is out on) and the Suarez-Gutierrez evaluation together, how many models pass each, the moment test at the stations, and the observations' signal, noise and S/N, saved
     calc_03a_era5_moment_test.ipynb          are the models consistent with ERA5? the climatologies, then each statistic (four moments, trend, width, tails) of every member and ERA5 at every grid point, saved as values
     calc_03b_era5_rank_histograms.ipynb      ... the rank histograms, the paper's grid-point evaluation, and every test in one table, saved
     calc_03c_observed_change.ipynb           is the observed change detectable, and which forcings is it consistent with? saved
@@ -19,7 +20,6 @@ notebooks/
     plot_01a_era5_distributions_and_plumes.ipynb   the figures of calc_03a, from the saved results: the bias maps (the distributions and plumes at the point are drawn in calc_03a)
     plot_01b_era5_point_tests.ipynb          ... the moment test, rank histograms and scorecard at the point (the step-by-step and toy-ensemble demonstrations are in calc_03b)
     plot_01c_era5_maps.ipynb                 ... the moment test maps with the field test, and the spatial evaluation
-    plot_01d_observed_change.ipynb           ... the observed change: the detection maps (calc_03c draws its S/N and record figures itself)
     plot_02_sea_ice.ipynb                    the figures of calc_04, from the saved results
     plot_03a_mean_and_signal_to_noise.ipynb  the forced response figures, from calc_02a to calc_02c's results (four for every result, from what goes in to how many models agree): the mean change and S/N
     plot_03b_quantiles_and_width.ipynb       ... the quantile response, and the change in width and which tail
@@ -83,7 +83,7 @@ So nothing in `utils/` or `statistics/` imports `config` or an analysis module (
 | zonal means of the change with their tests | `zonal` |
 | sea ice: the zones' names, its tests' labels, the Earth's radius and a polar cap's area (calc_04 does the rest, step by step) | `sea_ice` |
 | the ERA5 tests (Suarez-Gutierrez et al., 2021): treatments, where ERA5 falls, the field test, rank histograms, the spatial evaluation and its classes | `obs_evaluation` (`ev`) |
-| detection classes, record curves | `observed_change` (`oc`) |
+| record curves | `observed_change` (`oc`) |
 | optimal fingerprinting: regions, signal sets, the final fit, vectors, fingerprints, noise, fits, residual test | `fingerprinting` (`fp`) |
 | IMBIE basins and sea-ice sectors as masks | `region_shape_files` (`rsf`) |
 
@@ -104,7 +104,7 @@ Every figure is made the same way: its axes first, then each layer drawn on them
 
 ## Running it
 
-Everything is in this repository: the `extant` package (moved here from the separate extant-functions repository on 7 October 2026; the figures' vocabulary, once `plotting_modules`, is in `extant/plots` since 16 November). Run the notebooks from the `notebooks` folder, in the order of their names: the `calc_` notebooks work everything out and save it, and the `plot_` notebooks draw the figures from what they saved. calc_01 builds the seasonal means; calc_02a to calc_02c, calc_03a to calc_03c and calc_04 use those (calc_02b also reads calc_02a's results, calc_02c both of theirs, calc_03b calc_03a's, and calc_04 calc_02a's and calc_02b's); plot_01a to plot_01d draw calc_03a to calc_03c (plot_01d calc_03c), plot_02 calc_04, plot_03a to plot_03d and plot_04 calc_02a to calc_02c (plot_01c and plot_03a to plot_03c with calc_04's sea ice), and plot_05 and plot_06 everything. The optimal fingerprinting is a pair of its own (fingerprinting_01 works it out from calc_01's seasonal means, fingerprinting_02 draws it), and ensemble_size works out and draws in one notebook. Each notebook opens the data in either a *Sample data* section or a *Full data* section (on JASMIN); run whichever one you want. Every folder on JASMIN is in `src/paths.py`, and each notebook's Settings shows the ones it uses (`SCRATCH_DIR = paths.SCRATCH_DIR`): everything is read from and written to JASMIN's scratch (`SCRATCH_DIR`, `/work/scratch-pw4/aborow/ExtAnt`), and the results of a run go to `SCRATCH_DIR/results/<variable>/<sample or full>`. After moving a folder, change it once in `src/paths.py`.
+Everything is in this repository: the `extant` package (moved here from the separate extant-functions repository on 7 October 2026; the figures' vocabulary, once `plotting_modules`, is in `extant/plots` since 16 November). Run the notebooks from the `notebooks` folder, in the order of their names: the `calc_` notebooks work everything out and save it, and the `plot_` notebooks draw the figures from what they saved. calc_01 builds the seasonal means; calc_02a to calc_02c, calc_03a to calc_03c and calc_04 use those (calc_02b also reads calc_02a's results, calc_02c both of theirs, calc_03b calc_03a's, and calc_04 calc_02a's and calc_02b's); plot_01a to plot_01c draw calc_03a and calc_03b (calc_03c draws its own figures), plot_02 calc_04, plot_03a to plot_03d and plot_04 calc_02a to calc_02c (plot_01c and plot_03a to plot_03c with calc_04's sea ice), and plot_05 and plot_06 everything. The optimal fingerprinting is a pair of its own (fingerprinting_01 works it out from calc_01's seasonal means, fingerprinting_02 draws it), and ensemble_size works out and draws in one notebook. Each notebook opens the data in either a *Sample data* section or a *Full data* section (on JASMIN); run whichever one you want. Every folder on JASMIN is in `src/paths.py`, and each notebook's Settings shows the ones it uses (`SCRATCH_DIR = paths.SCRATCH_DIR`): everything is read from and written to JASMIN's scratch (`SCRATCH_DIR`, `/work/scratch-pw4/aborow/ExtAnt`), and the results of a run go to `SCRATCH_DIR/results/<variable>/<sample or full>`. After moving a folder, change it once in `src/paths.py`.
 
 **Where the data go.** Dask writes zarr stores from many workers at once, and the group workspaces do not support parallel writes. So everything is written to scratch (`SCRATCH_DIR` in `src/paths.py`; the monthly LESFMIP stores to `MONTHLY_DIR`) and read back from there. A store moved by hand to the group workspace keeps the same layout; point `SCRATCH_DIR` there in `src/paths.py`:
 
@@ -203,9 +203,9 @@ Settings, scales and legend entries that two notebooks each wrote out:
 | `variance_scale` (plot_05, plot_06) | `colour_scales.VARIANCE_CHANGE` |
 | `signal_levels`, `signal_cmap` (calc_03c, plot_05) | `colour_scales.FORCED_WARMING` |
 | the scales of the linear S/N's two parts (calc_03c, plot_05) | `colour_scales.LINEAR_SIGNAL`, `LINEAR_NOISE` |
-| `count_cmap`, `adequate_cmap` (plot_01c, plot_05) | `colour_scales.consistent_scale`, `adequate_scale` |
+| the count of models that pass, and the within/outside maps (calc_03a, plot_01c, plot_05, plot_06) | `colour_scales.pass_count_scale`, `OUTSIDE` |
 | `era5_edge_style` (plot_02, plot_05), `era5_years_handle` (calc_03c, plot_05) | `plot_constants.` |
-| the legend entries of ERA5's and a model's ice edge (plot_02, plot_05), of hist-nat's variability (calc_02b, plot_03c), of the hatching (plot_01c, plot_05) and of the two S/N (calc_03c, plot_05) | `plot_constants.era5_edge_handle`, `model_edge_handle`, `hist_nat_variability_patch`, `central_75_handle`, `central_75_in_90_handle`, `era5_linear_sn_handle`, `proper_sn_handle`, `linear_sn_handle` |
+| the legend entries of ERA5's and a model's ice edge (plot_02, plot_05), of hist-nat's variability (calc_02b, plot_03c), of the hatching (plot_01c, plot_05) and of the two S/N (calc_03c, plot_05) | `plot_constants.era5_edge_handle`, `model_edge_handle`, `hist_nat_variability_patch`, `central_75_handle`, `central_75_in_90_handle`, `proper_sn_handle`, `linear_sn_handle` |
 | `ERA5_YEARS_COLOR` (calc_03c, plot_05) | `constants.ERA5_YEARS_COLOR` |
 
 Deleted, because nothing used them: the older copy of calc_04's regridding, extent and zones in `sea_ice`; `paper_panels` (the panels of the dropped regional analysis); `ev`'s lag-1 autocorrelation and width functions (`qc.quantile_range` is the one width); second copies of `SEASONS`, the year range, the signal sets and the density estimate.
