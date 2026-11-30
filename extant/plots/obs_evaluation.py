@@ -780,6 +780,5 @@ def scenario_legend_handles():
 EDGE_COLORS = ("#ffffff", "#f7aba4", "#a6272a", "#9ec5f4", "#1c5cab", "#8a5fbf")
 
 #(t): One colour per ev.DIAGNOSES class (white: adequate), and per ev.PERIOD_DIAGNOSES class
-DIAGNOSIS_COLORS = ("#ffffff", "#d03b3b", "#2a78d6", "#eda100", "#8a8985"bm
-                   v)
+DIAGNOSIS_COLORS = ("#ffffff", "#d03b3b", "#2a78d6", "#eda100", "#8a8985")
 PERIOD_COLORS = ("#ffffff", "#eda100", "#d03b3b")
