@@ -742,7 +742,7 @@ DIAGNOSES = {
     2: "signal underestimated",    # ERA5 above the members late (or below them early): forced response too weak
     3: "variability too small",    # ERA5 both below and above the members, throughout: spread too narrow
     4: "variability too large",    # ERA5 inside the central 75% too often: spread too wide
-    5: "one tail too short",       # ERA5 beyond one edge only, throughout: the shape of the distribution
+    # 5: "one tail too short",       # ERA5 beyond one edge only, throughout: the shape of the distribution
 }
 
 #(t): Step 8, for a problem over the whole record: does it stay the same in an early and a late period?
@@ -851,7 +851,7 @@ def diagnosis_from_flags_and_timing(flagged: xr.Dataset, second_half_share: xr.D
 
     diagnosis = xr.zeros_like(below, dtype=float)
     diagnosis = xr.where(flagged['central'], 4, diagnosis)
-    diagnosis = xr.where(below ^ above, 5, diagnosis)
+    # diagnosis = xr.where(below ^ above, 5, diagnosis)
     diagnosis = xr.where(both, 3, diagnosis)
     diagnosis = xr.where(signal_underestimated, 2, diagnosis)
     diagnosis = xr.where(signal_overestimated, 1, diagnosis)
