@@ -158,7 +158,8 @@ def test_point_and_scatter_panels():
 
 @pytest.fixture(scope="module")
 def spatial_table():
-    """``ev.spatial_evaluation`` with step 8 for two toy models on a small map (B with too little variability)."""
+    """The % of the years below and above every member, and whether a point is adequate, for two toy models on a
+    small map (B with too little variability)."""
     rng = np.random.default_rng(5)
     coords = {"year": np.arange(1979, 2014), "season": ["DJF", "JJA"], "lat": [-80.0, -75.0, -70.0],
               "lon": [0.0, 90.0, 180.0, 270.0]}
@@ -168,11 +169,18 @@ def spatial_table():
     for model, noise in (("A", 1.0), ("B", 0.5)):
         ensemble, aligned = ev.align(xr.DataArray(noise * rng.standard_normal((25, *shape)),
                                                   dims=("member", *coords), coords=coords), obs)
-        whole = ev.spatial_evaluation(ensemble, aligned)
-        early, late = (ev.spatial_evaluation(ensemble, aligned, period=p)
-                       for p in (slice(1979, 1996), slice(1997, 2013)))
-        tables.append(whole.assign(period_diagnosis=ev.period_comparison(whole, early, late))
-                      .expand_dims(model=[model]))
+        yearly_flags = ev.below_above_or_inside_central_75_each_year(ensemble - ensemble.mean("year"),
+                                                                     aligned - aligned.mean("year"))
+        percent = 100 * yearly_flags.mean("year")
+        flagged = xr.Dataset({
+            "below": percent["below"] >= ev.EDGE_THRESHOLD,
+            "above": percent["above"] >= ev.EDGE_THRESHOLD,
+            "central": percent["central"] > ev.CENTRAL_THRESHOLD,
+        })
+        diagnosis = ev.diagnosis_from_flags_and_timing(flagged, ev.share_in_second_half(yearly_flags[["below", "above"]]))
+        table = xr.Dataset({"below": percent["below"], "above": percent["above"],
+                            "adequate": (diagnosis == 0).astype(float)})
+        tables.append(table.expand_dims(model=[model]))
     return xr.concat(tables, "model")
 
 

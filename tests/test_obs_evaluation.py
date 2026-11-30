@@ -188,12 +188,28 @@ def test_plume_outside_frequency():
 SPATIAL_CELLS = [f"cell{i}" for i in range(60)]
 
 
-def _spatial(n_members=50, thresholds="fixed", **world):
-    ens, obs = ev.align(*ev.simulate_ensemble(n_members=n_members, seasons=SPATIAL_CELLS, seed=1, **world))
-    whole = ev.spatial_evaluation(ens, obs, thresholds=thresholds)
-    early = ev.spatial_evaluation(ens, obs, period=slice(1979, 1996), thresholds=thresholds)
-    late = ev.spatial_evaluation(ens, obs, period=slice(1997, 2013), thresholds=thresholds)
-    return whole, ev.period_comparison(whole, early, late)
+def _spatial(n_members=50, **world):
+    """Steps 3-8 strung together as notebook calc_03 does: the % of the years of each, the diagnosis and the period
+    diagnosis, NaN where not tested."""
+    members, observed = ev.align(*ev.simulate_ensemble(n_members=n_members, seasons=SPATIAL_CELLS, seed=1, **world))
+    yearly_flags = ev.below_above_or_inside_central_75_each_year(members - members.mean("year"),
+                                                                 observed - observed.mean("year"))
+    tested = (yearly_flags["below"].count("year") >= ev.MIN_YEARS) & (members.sizes["member"] >= ev.MIN_MEMBERS)
+    percent = 100 * yearly_flags.mean("year")
+    flagged = xr.Dataset({
+        "below": percent["below"] >= ev.EDGE_THRESHOLD,
+        "above": percent["above"] >= ev.EDGE_THRESHOLD,
+        "central": percent["central"] > ev.CENTRAL_THRESHOLD,
+    })
+    diagnosis = ev.diagnosis_from_flags_and_timing(flagged, ev.share_in_second_half(yearly_flags[["below", "above"]]))
+    early, late = yearly_flags.sel(year=slice(1979, 1996)), yearly_flags.sel(year=slice(1997, 2013))
+    n_early, n_late = early["below"].count("year"), late["below"].count("year")
+    edge_pvalue = ev.edge_years_uneven_pvalue(early.sum("year"), late.sum("year"), n_early, n_late)
+    central_pvalue = ev.central_years_uneven_pvalue(early.sum("year"), late.sum("year"), n_early, n_late)
+    edge_changes = (flagged["below"] | flagged["above"]) & (edge_pvalue < ev.PERIOD_ALPHA)
+    central_changes = flagged["central"] & (central_pvalue < ev.PERIOD_ALPHA)
+    period_diagnosis = xr.where(diagnosis == 0, 0, xr.where(edge_changes | central_changes, 2, 1))
+    return percent.where(tested), diagnosis.where(tested), period_diagnosis.where(tested)
 
 
 @pytest.mark.parametrize("world, diagnosis, period", [
@@ -205,37 +221,57 @@ def _spatial(n_members=50, thresholds="fixed", **world):
 ])
 def test_spatial_evaluation_diagnoses_known_worlds(world, diagnosis, period):
     """Most grid points of each toy world get its diagnosis (step 7) and its period verdict (step 8)."""
-    whole, periods = _spatial(**world)
+    _, diagnoses, periods = _spatial(**world)
     codes = {name: code for code, name in ev.DIAGNOSES.items()}
     period_codes = {name: code for code, name in ev.PERIOD_DIAGNOSES.items()}
-    assert float((whole.diagnosis == codes[diagnosis]).mean()) > 0.6
+    assert float((diagnoses == codes[diagnosis]).mean()) > 0.6
     assert float((periods == period_codes[period]).mean()) > 0.6
 
 
 def test_spatial_evaluation_of_a_perfect_model_matches_theory():
-    whole, _ = _spatial()
-    np.testing.assert_allclose(float(whole.below.mean()), 100 / 51, atol=1)
-    np.testing.assert_allclose(float(whole.above.mean()), 100 / 51, atol=1)
-    assert 65 < float(whole.central.mean()) < 80
-    assert (whole.n_years == 35).all() and (whole.n_members == 50)
+    percent, _, _ = _spatial()
+    np.testing.assert_allclose(float(percent.below.mean()), 100 / 51, atol=1)
+    np.testing.assert_allclose(float(percent.above.mean()), 100 / 51, atol=1)
+    assert 65 < float(percent.central.mean()) < 80
 
 
-def test_spatial_evaluation_signal_and_noise_bias():
-    """A model warming too fast has ERA5's trend below its members' 5-95% range (+1); too much noise, its detrended
-    standard deviation (+1)."""
-    signal, _ = _spatial(trend=2.0)
-    noise, _ = _spatial(noise=2.0)
-    assert float((signal.signal_bias == 1).mean()) > 0.9 and float((noise.noise_bias == 1).mean()) > 0.9
+def test_spatial_evaluation_needs_min_members():
+    """The fixed 10% needs at least MIN_MEMBERS: with 10, nothing is tested."""
+    _, diagnoses, periods = _spatial(n_members=10)
+    assert diagnoses.isnull().all() and periods.isnull().all()
+
+
+def test_below_above_or_inside_central_75_each_year():
+    """The docstring's example: members 1-20, central 75% 3.375 to 17.625."""
+    members = xr.DataArray(np.arange(1.0, 21.0), dims="member")
+    observed = xr.DataArray([0.5, 21.0, 10.0, 2.0, np.nan], dims="year")
+    flags = ev.below_above_or_inside_central_75_each_year(members, observed)
+    np.testing.assert_array_equal(flags.below, [1, 0, 0, 0, np.nan])
+    np.testing.assert_array_equal(flags.above, [0, 1, 0, 0, np.nan])
+    np.testing.assert_array_equal(flags.central, [0, 0, 1, 0, np.nan])
+
+
+def test_share_in_second_half():
+    """The docstring's example: flagged in 1985, 2001 and 2010 of 1979-2013."""
+    years = np.arange(1979, 2014)
+    flags = xr.DataArray(np.isin(years, [1985, 2001, 2010]).astype(float), dims="year", coords={"year": years})
+    np.testing.assert_allclose(float(ev.share_in_second_half(flags)), 2 / 3)
+
+
+def test_binomial_pvalues_of_the_docstring_examples():
+    """Edge: 4 above early, 4 below late of 10 + 10 years, p = 2 x 0.5^8. Central: 10 early and 2 late, p = 2 x 79 / 4096."""
+    n_early, n_late = xr.DataArray(10), xr.DataArray(10)
+    early = xr.Dataset({"below": 0, "above": 4, "central": 10})
+    late = xr.Dataset({"below": 4, "above": 0, "central": 2})
+    np.testing.assert_allclose(float(ev.edge_years_uneven_pvalue(early, late, n_early, n_late)), 2 * 0.5 ** 8)
+    np.testing.assert_allclose(float(ev.central_years_uneven_pvalue(early, late, n_early, n_late)), 2 * 79 / 4096)
 
 
 def test_perfect_model_thresholds():
-    """Not in the paper: each member against the others sets the thresholds, so a perfect model passes ~90%."""
-    whole, _ = _spatial(thresholds="perfect_model")
-    assert float(whole.adequate.mean()) > 0.75
-    assert float(whole.below_threshold.min()) >= 0 and float(whole.central_threshold.mean()) > 75
-    # Any ensemble size can be tested this way; the fixed 10% needs at least MIN_MEMBERS
-    assert _spatial(n_members=10, thresholds="perfect_model")[0].adequate.notnull().all()
-    assert _spatial(n_members=10)[0].adequate.isnull().all()
+    """Not in the paper: each member against the others sets the limits, near what chance gives a perfect model."""
+    members, observed = ev.align(*ev.simulate_ensemble(n_members=50, seasons=SPATIAL_CELLS, seed=1))
+    limits = ev._perfect_model_thresholds(members - members.mean("year"), observed.notnull(), "member", "year")
+    assert float(limits["below"].min()) >= 0 and float(limits["central"].mean()) > 75
 
 
 def test_central_of_others_equals_explicit_loop():

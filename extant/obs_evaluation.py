@@ -799,100 +799,63 @@ def _perfect_model_thresholds(ensemble, present, member_dim, sample_dim, quantil
     return {name: nan_quantile(100 * flag.mean(sample_dim), quantile, member_dim) for name, flag in pseudo.items()}
 
 
-def spatial_evaluation(ensemble, obs, reference=None, period=None, thresholds="fixed",
-                       sample_dim='year', member_dim='member'):
-    """Evaluate ensemble agreement with observations, including independent signal and noise biases."""
-    if thresholds not in ("fixed", "perfect_model"):
-        raise ValueError(f"thresholds must be 'fixed' or 'perfect_model', got {thresholds!r}")
+def below_above_or_inside_central_75_each_year(members: xr.DataArray, observed: xr.DataArray) -> xr.Dataset:
+    """For the Suarez-Gutierrez grid-point evaluation (steps 3-5): each year, whether the observed value is below every
+    member, above every member, and inside the members' central 75% (their 12.5% to 87.5% quantiles, CENTRAL_RANGE).
+    Each is 1 or 0, and NaN where there is no observed value.
 
-    ensemble = treat(ensemble, "anomaly", sample_dim, reference)
-    obs = treat(obs, "anomaly", sample_dim, reference)
-    if period is not None:
-        ensemble, obs = ensemble.sel({sample_dim: period}), obs.sel({sample_dim: period})
+    Example: members 1, 2, ..., 20 in one year, whose central 75% is 3.375 to 17.625. An observed 0.5 is below every
+    member, 21 is above every member, 10 is inside the central 75%, and 2 is none of the three.
+    """
+    has_observed = observed.notnull()
+    central_range = nan_quantile(members, list(CENTRAL_RANGE), 'member')
+    below = (observed < members.min('member')).where(has_observed)
+    above = (observed > members.max('member')).where(has_observed)
+    central = ((observed >= central_range.sel(quantile=CENTRAL_RANGE[0], drop=True))
+               & (observed <= central_range.sel(quantile=CENTRAL_RANGE[1], drop=True))).where(has_observed)
+    return xr.Dataset({'below': below, 'above': above, 'central': central})
 
-    #(t): Steps 3-5: ensemble exceedances and central range
-    present = obs.notnull()
-    n_years = present.sum(sample_dim)
-    n_members = ensemble.sizes[member_dim]
-    central_range = nan_quantile(ensemble, list(CENTRAL_RANGE), member_dim)
 
-    flags = {
-        "below": (obs < ensemble.min(member_dim)).where(present),
-        "above": (obs > ensemble.max(member_dim)).where(present),
-        "central": ((obs >= central_range.isel(quantile=0, drop=True))
-                    & (obs <= central_range.isel(quantile=1, drop=True))).where(present),
-    }
-    percent = {name: 100 * flag.mean(sample_dim) for name, flag in flags.items()}
+def share_in_second_half(flags):
+    """For the timing in the Suarez-Gutierrez diagnosis (step 7): of the years flagged (1), the share after the middle
+    of the record. NaN where no year is flagged.
 
-    years = obs[sample_dim]
-    late = years > (years.min() + years.max()) / 2
-    late_share = {
-        name: flags[name].where(late, 0).sum(sample_dim) / flags[name].sum(sample_dim)
-        for name in ("below", "above")
-    }
+    Example: 1979-2013, whose middle is 1996. Flagged in 1985, 2001 and 2010: 2 of the 3 are after 1996, a share of 0.67.
+    """
+    years = flags['year']
+    middle_year = (years.min() + years.max()) / 2
+    return flags.where(years > middle_year, 0).sum('year') / flags.sum('year')
 
-    #(t): Step 6: determine which frequencies exceed their thresholds
-    if thresholds == "fixed":
-        limit = {"below": EDGE_THRESHOLD, "above": EDGE_THRESHOLD, "central": CENTRAL_THRESHOLD}
-        beyond = {
-            "below": percent["below"] >= EDGE_THRESHOLD,
-            "above": percent["above"] >= EDGE_THRESHOLD,
-            "central": percent["central"] > CENTRAL_THRESHOLD,
-        }
-        testable = (n_years >= MIN_YEARS) & (n_members >= MIN_MEMBERS)
-    else:
-        limit = _perfect_model_thresholds(ensemble, present, member_dim, sample_dim)
-        beyond = {name: percent[name] > limit[name] for name in percent}
-        testable = n_years >= MIN_YEARS
 
-    #(t): Step 7: original, mutually exclusive diagnosis
-    below, above = beyond["below"], beyond["above"]
+def diagnosis_from_flags_and_timing(flagged: xr.Dataset, second_half_share: xr.Dataset) -> xr.DataArray:
+    """For the Suarez-Gutierrez grid-point evaluation (step 7): what is wrong at each grid point, as a DIAGNOSES code.
+
+    flagged holds below, above and central: True where that % of the years passes the paper's threshold (step 6).
+    second_half_share holds below and above (share_in_second_half). Where several codes fit, the later line wins.
+
+    Example: the observations are below every member in 20% of the years (flagged), 80% of those after the middle of
+    the record, and never above: they fall below the members late, so the signal is overestimated (1).
+    """
+    below = flagged['below']
+    above = flagged['above']
     both = below & above
-    below_late = late_share["below"] >= TIMING_SHARE
-    below_early = late_share["below"] <= 1 - TIMING_SHARE
-    above_late = late_share["above"] >= TIMING_SHARE
-    above_early = late_share["above"] <= 1 - TIMING_SHARE
+    below_late = second_half_share['below'] >= TIMING_SHARE
+    below_early = second_half_share['below'] <= 1 - TIMING_SHARE
+    above_late = second_half_share['above'] >= TIMING_SHARE
+    above_early = second_half_share['above'] <= 1 - TIMING_SHARE
 
-    too_much = xr.where(both, below_late & above_early,
-                        (below & below_late) | (above & above_early))
-    too_little = xr.where(both, above_late & below_early,
-                          (above & above_late) | (below & below_early))
+    #(c): Signal overestimated: below the members late, or above them early; where both edges are flagged, both
+    signal_overestimated = xr.where(both, below_late & above_early, (below & below_late) | (above & above_early))
+    #(c): Signal underestimated: the other way round
+    signal_underestimated = xr.where(both, above_late & below_early, (above & above_late) | (below & below_early))
 
-    diagnosis = xr.zeros_like(n_years, dtype=float)
-    diagnosis = xr.where(beyond["central"], 4, diagnosis)
+    diagnosis = xr.zeros_like(below, dtype=float)
+    diagnosis = xr.where(flagged['central'], 4, diagnosis)
     diagnosis = xr.where(below ^ above, 5, diagnosis)
     diagnosis = xr.where(both, 3, diagnosis)
-    diagnosis = xr.where(too_little, 2, diagnosis)
-    diagnosis = xr.where(too_much, 1, diagnosis)
-
-    #(t): Independent signal test: is ERA5's linear trend outside the members' 5-95% range?
-    signal = outside_member_quantile_range(trend.trend(ensemble, sample_dim), trend.trend(obs, sample_dim))
-    #(c): +1 where ERA5 is below the members' 5% quantile (the model's trend too large), -1 above their 95%, 0 within
-    signal_bias = ((signal["observed"] < signal["quantiles"].sel(quantile=0.05, drop=True)).astype(float)
-                   - (signal["observed"] > signal["quantiles"].sel(quantile=0.95, drop=True)))
-
-    #(t): Independent noise test: is ERA5's detrended standard deviation outside the members' 5-95% range?
-    noise = outside_member_quantile_range(trend.detrend(ensemble, sample_dim).std(sample_dim, ddof=1),
-                                          trend.detrend(obs, sample_dim).std(sample_dim, ddof=1))
-    noise_bias = ((noise["observed"] < noise["quantiles"].sel(quantile=0.05, drop=True)).astype(float)
-                  - (noise["observed"] > noise["quantiles"].sel(quantile=0.95, drop=True)))
-
-    def tested(da):
-        return da.astype(float).where(testable)
-
-    return xr.Dataset({
-        **{name: value.where(testable) for name, value in percent.items()},
-        **{f"{name}_late": share.where(testable) for name, share in late_share.items()},
-        **{f"{name}_threshold": xr.full_like(n_years, value, dtype=float)
-           if np.isscalar(value) else value for name, value in limit.items()},
-        **{f"{name}_flag": tested(flag) for name, flag in beyond.items()},
-        "diagnosis": diagnosis.where(testable),
-        "adequate": tested(diagnosis == 0),
-        "n_years": n_years,
-        "n_members": n_members,
-        "signal_bias": signal_bias.where(testable),
-        "noise_bias": noise_bias.where(testable),
-    }, attrs={"thresholds": thresholds})
+    diagnosis = xr.where(signal_underestimated, 2, diagnosis)
+    diagnosis = xr.where(signal_overestimated, 1, diagnosis)
+    return diagnosis
 
 
 def _binomial_pvalue(k, n, share):
@@ -902,38 +865,41 @@ def _binomial_pvalue(k, n, share):
     return np.minimum(1, 2 * np.minimum(lower, upper))
 
 
-def period_comparison(whole, early, late, alpha=PERIOD_ALPHA):
-    """Determine whether historical ensemble biases change between early and late periods."""
-    n_early, n_late = early["n_years"], late["n_years"]
-    count = {
-        (name, when): np.round(period[name] * period["n_years"] / 100)
-        for name in ("below", "above", "central")
-        for when, period in (("early", early), ("late", late))
-    }
+def edge_years_uneven_pvalue(early_counts: xr.Dataset, late_counts: xr.Dataset, n_early_years: xr.DataArray,
+                             n_late_years: xr.DataArray) -> xr.DataArray:
+    """For step 8 (is a problem the forced response?): the two-sided binomial p-value of the years beyond the members
+    splitting unevenly between an early and a late period: above them early and below them late (or the other way
+    round) more often than chance. early_counts and late_counts hold each period's number of years below and above
+    every member.
 
-    above = count["above", "early"] + count["above", "late"]
-    below = count["below", "early"] + count["below", "late"]
+    Chance: if the problem stays the same through the record, whether a year beyond the members is above them does not
+    depend on whether it is early.
 
-    expected = (above * n_early + below * n_late) / (
-        (n_early + n_late) * (above + below)
-    )
-    edge_p = xr.apply_ufunc(
-        _binomial_pvalue, count["above", "early"] + count["below", "late"],
-        above + below, expected
-    )
-    central_p = xr.apply_ufunc(
-        _binomial_pvalue, count["central", "late"],
-        count["central", "early"] + count["central", "late"],
-        n_late / (n_early + n_late)
-    )
+    Example: 10 early and 10 late years. Above every member in 4 early years, below every member in 4 late years, and
+    nothing else. All 8 are above early or below late, where chance gives a share of 0.5 x 0.5 + 0.5 x 0.5 = 0.5:
+    p = 2 x 0.5^8 = 0.008, so the problem changes.
+    """
+    below = early_counts['below'] + late_counts['below']
+    above = early_counts['above'] + late_counts['above']
+    n_beyond = above + below
+    n_years = n_early_years + n_late_years
+    chance_share = (above * n_early_years + below * n_late_years) / (n_years * n_beyond)
+    above_early_or_below_late = early_counts['above'] + late_counts['below']
+    return xr.apply_ufunc(_binomial_pvalue, above_early_or_below_late, n_beyond, chance_share)
 
-    edge_problem = (whole["below_flag"] == 1) | (whole["above_flag"] == 1)
-    changed = (edge_problem & (edge_p < alpha)) | (
-        (whole["central_flag"] == 1) & (central_p < alpha)
-    )
 
-    out = xr.where(whole["adequate"] == 1, 0, xr.where(changed, 2, 1))
-    return out.where(whole["adequate"].notnull()).rename("period_diagnosis")
+def central_years_uneven_pvalue(early_counts: xr.Dataset, late_counts: xr.Dataset, n_early_years: xr.DataArray,
+                                n_late_years: xr.DataArray) -> xr.DataArray:
+    """For step 8 (is a problem the forced response?): the two-sided binomial p-value of the years inside the members'
+    central 75% splitting unevenly between an early and a late period, given each period's share of the years.
+    early_counts and late_counts hold each period's number of years inside the central 75%.
+
+    Example: 10 early and 10 late years, inside the central 75% in 10 early years and 2 late ones. 2 of the 12 are
+    late, where chance gives a share of 0.5: p = 2 x P(2 or fewer of 12) = 2 x 79 / 4096 = 0.04, so the problem changes.
+    """
+    n_central = early_counts['central'] + late_counts['central']
+    late_share = n_late_years / (n_early_years + n_late_years)
+    return xr.apply_ufunc(_binomial_pvalue, late_counts['central'], n_central, late_share)
 
 
 def adequate_area(result, lat="lat", lon="lon"):
