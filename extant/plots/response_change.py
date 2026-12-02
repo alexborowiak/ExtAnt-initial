@@ -26,7 +26,7 @@ from .constants import FORCING_COLORS, INK, INK_2
 # 1. The extremes' titles
 # ---------------------------------------------------------------------------
 
-#(t): The titles of the extremes' maps and zonal means (notebook plot_03c), by their names in ``rc.EXTREMES``
+#(t): The titles of the extremes' maps, by their names in ``rc.EXTREMES``
 EXTREME_TITLES = {
     "mean_change": "Mean",
     "low_extreme_change": "Low extremes",

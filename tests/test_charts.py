@@ -100,13 +100,8 @@ def test_the_other_layers_take_a_tree_too():
     charts.bands_grid(tree.min("member"), tree.max("member"), "month", axes=axes, variable="extent", alpha=0.3)
     quantiles_tree = tree.map_over_datasets(skip_empty(lambda ds: ds.quantile([0.1, 0.9], "member")))
     charts.quantile_bands_grid(quantiles_tree, [(0.1, 0.9)], "month", axes=axes, variable="extent")
-    mean_tree = tree.mean("member")
-    charts.significant_dots_grid(mean_tree, mean_tree > 0, "month", axes=axes, variable="extent")
     assert all(len(ax.collections) == 2 for ax in axes.ravel())
     assert axes[0, 2].get_title(loc="left") == "C/historical"
-    #(c): The dots only where the mean is above 0
-    n_dots = len(axes[0, 0].lines[0].get_xdata())
-    assert n_dots == int((mean_tree["A/historical"]["extent"] > 0).sum())
     #(c): Model dots: each leaf on (model, x_dim)
     dots_tree = xr.DataTree.from_dict({
         season: xr.Dataset({"change": (("model", "zone"), np.ones((2, 3)))}, coords={"model": ["a", "b"], "zone": [0, 1, 2]})

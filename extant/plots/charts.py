@@ -43,8 +43,8 @@ Sections
    room in inches in a figure with maps beside the charts, which isn't constrained (``margins``)
 2. One panel's style (``style_chart_ax``), what recurs (each member, the ensemble mean, ERA5, each model, each
    forcing) and the legend entries for it, and the panels' letters (``tag_panels``)
-3. Layers along an x axis: ``plot_lines``, ``plot_band``, ``plot_quantile_bands`` (a plume) and
-   ``plot_significant_dots`` on one panel, and each one's ``..._grid`` (one panel per leaf of a DataTree, or per value
+3. Layers along an x axis: ``plot_lines``, ``plot_band`` and ``plot_quantile_bands`` (a plume) on one panel, and
+   each one's ``..._grid`` (one panel per leaf of a DataTree, or per value
    of a row dim and a column dim, as the maps' ``antarctica.heatmaps_of_antarctica``); ``grid_panels`` and
    ``grid_axes`` say which data goes on which panel, for every ``..._grid``
 4. Models and forcings: ``plot_model_dots`` (each model's value in each category, and their median; and its grid)
@@ -280,7 +280,7 @@ def model_lines(experiment, models):
 
         model_styles = model_lines('hist-GHG', models)
         for model in models:
-            plot_lines(zonal_change_da.sel(model=model), 'lat', ax=ax, **model_styles[model])
+            plot_lines(curve_da.sel(model=model), 'quantile', ax=ax, **model_styles[model])
         fig.legend(handles=[Line2D([], [], **style) for style in model_styles.values()], loc='outside lower center')
     """
     shades = model_shades(FORCING_COLORS[experiment], len(models))
@@ -606,60 +606,6 @@ def quantile_bands_grid(quantiles_data, pairs, x, row_dim=None, col_dim=None, ax
     axes = grid_axes(axes, shape, len(panels))
     for ax, (panel_da, title) in zip(np.ravel(axes), panels):
         plot_quantile_bands(panel_da, pairs, x, ax=ax, color=color, alpha=alpha, edge_width=edge_width, title=title)
-    return axes
-
-
-def plot_significant_dots(da, significant_da, x, ax=None, color='k', title=None):
-    """A dot on ``da``'s line wherever ``significant_da`` is True (e.g. where a zonal-mean change is significant), on
-    a panel in the chart style.
-
-    Args:
-        da (xr.DataArray): The line's values, on (x).
-        significant_da (xr.DataArray): True/False on (x), e.g. ``pvalue_da < 0.05``.
-        x (str): The dim along the x axis.
-        ax (matplotlib.axes.Axes | None): Where to draw, e.g. the panel the line is on; a new figure if None.
-        color: The dots' colour, the line's.
-        title (str | None): The panel's title, on its left; the title it has is kept if None.
-
-    Returns:
-        list: The dots (``dots[0].axes`` is the axis).
-
-    Example::
-
-        plot_lines(zonal_ds['mean_change'], 'lat', ax=ax, color='C3')
-        plot_significant_dots(zonal_ds['mean_change'], zonal_ds['mean_pvalue'] < 0.05, 'lat', ax=ax, color='C3')
-    """
-    if ax is None:
-        ax = one_panel()
-    style_chart_ax(ax)
-    where_arr = significant_da.transpose(*da.dims).values.astype(bool)
-    dots = ax.plot(da[x].values[where_arr], da.values[where_arr], linestyle='none', marker='o', markersize=4,
-                   color=color, markeredgecolor='white', markeredgewidth=0.6, zorder=4)
-    if title is not None:
-        ax.set_title(title, loc='left')
-    return dots
-
-
-def significant_dots_grid(data, significant_data, x, row_dim=None, col_dim=None, axes=None, variable=None,
-                          color='k'):
-    """``plot_significant_dots`` on every panel of a grid: one panel per leaf of a DataTree, or per value of
-    ``row_dim`` (down) and ``col_dim`` (across) of a DataArray (``grid_panels``).
-
-    Args:
-        data, significant_data (xr.DataTree | xr.Dataset | xr.DataArray): The lines' values and where they are
-            significant, alike: two DataTrees with ``variable`` on (x) in each leaf (e.g. ``change_tree`` and
-            ``pvalue_tree < 0.05``), or two DataArrays (or Datasets' ``variable``) on (row_dim, col_dim, x).
-        x, row_dim, col_dim, axes, variable: As ``lines_grid``'s.
-        color: As ``plot_significant_dots``', the same on every panel.
-
-    Returns:
-        np.ndarray: The panels, as given or made.
-    """
-    panels, shape = grid_panels(data, row_dim, col_dim, variable)
-    significant_panels, _ = grid_panels(significant_data, row_dim, col_dim, variable)
-    axes = grid_axes(axes, shape, len(panels))
-    for ax, (panel_da, title), (significant_da, _) in zip(np.ravel(axes), panels, significant_panels):
-        plot_significant_dots(panel_da, significant_da, x, ax=ax, color=color, title=title)
     return axes
 
 

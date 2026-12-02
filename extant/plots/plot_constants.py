@@ -10,7 +10,7 @@ import matplotlib.pyplot as plt
 from matplotlib.patches import Patch
 
 from .. import config, obs_evaluation as ev, sam, sea_ice
-from . import charts, colour_scales, constants, zonal
+from . import charts, colour_scales, constants
 
 # --------------------------------------------------------------------------
 # Legend entries of the maps
@@ -55,9 +55,6 @@ multi_model_median_patch = Patch(color='0.6', alpha=0.5, label='Multi-model medi
 
 #(t): The band of an ensemble's members, 5% to 95%
 members_range_patch = Patch(color='0.6', alpha=0.4, label='5–95% of members')
-
-#(t): The band of zonal-mean width changes hist-nat's own variability gives
-hist_nat_variability_patch = Patch(color=zonal.NULL_COLOR, label='hist-nat variability alone (95%)')
 
 #(t): The area emerged by its two S/N: the models' total (solid) and theirs since 1979 (dashed)
 proper_sn_handle = plt.Line2D([], [], color='0.4', linewidth=1.6,

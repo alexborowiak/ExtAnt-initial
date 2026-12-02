@@ -1,9 +1,8 @@
 """The sea ice's own names and numbers, shared by notebook calc_04 (which works everything out, step by step) and the
 figures that draw what it saves.
 
-Bracegirdle et al. (2024, npj Clim. Atmos. Sci. 7, 276, doi:10.1038/s41612-024-00822-y) mark the ice edge on their
-zonal-mean figures with an *equivalent latitude* (Eisenman, 2010; Bracegirdle et al., 2018): the latitude the edge would
-be at if the sea ice and the continent it surrounds were a cap round the pole. The area of the Earth south of latitude
+The ice edge as one number is an *equivalent latitude* (Eisenman, 2010; Bracegirdle et al., 2018, 2024): the latitude
+the edge would be at if the sea ice and the continent it surrounds were a cap round the pole. The area of the Earth south of latitude
 phi is
 
     A(phi) = 2 pi R^2 (1 + sin phi)          (``cap_area``)

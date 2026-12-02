@@ -9,8 +9,8 @@ The data are on JASMIN. A small sample (a 3×3 block of grid cells from two mode
 ```
 notebooks/
     calc_01_process_data.ipynb               raw files -> monthly stores -> seasonal means (once per variable); Berkeley Earth on the LESFMIP grid; the SAM index (once)
-    calc_02a_width_change.ipynb              the forced response, each method explained, saving every result: the SAM phases, the quantiles, the width (hist-nat bootstrap) and its tails, zonal means and additivity
-    calc_02b_mean_change.ipynb               ... the mean (four tests), signal to noise, the additivity of the mean and its zonal means
+    calc_02a_width_change.ipynb              the forced response, each method explained, saving every result: the SAM phases, the quantiles, the width (hist-nat bootstrap) and its tails, and additivity
+    calc_02b_mean_change.ipynb               ... the mean (four tests), signal to noise and the additivity of the mean
     calc_02c_probability_ratios.ipynb        ... probability ratios and the shift-only ratio, on maps and by SAM phase
     calc_03_obs_evaluation.ipynb             are the observations within the range of each model's members? the moment test (trend and detrended standard deviation, with the side a model is out on) and the Suarez-Gutierrez evaluation together, how many models pass each, the moment test at the stations, and the observations' signal, noise and S/N, saved
     calc_03a_era5_moment_test.ipynb          are the models consistent with ERA5? the climatologies, then each statistic (four moments, trend, width, tails) of every member and ERA5 at every grid point, saved as values
@@ -23,11 +23,11 @@ notebooks/
     plot_02_sea_ice.ipynb                    the figures of calc_04, from the saved results
     plot_03a_mean_and_signal_to_noise.ipynb  the forced response figures, from calc_02a to calc_02c's results (four for every result, from what goes in to how many models agree): the mean change and S/N
     plot_03b_quantiles_and_width.ipynb       ... the quantile response, and the change in width and which tail
-    plot_03c_distribution_additivity_zonal.ipynb   ... where the mean and the width changed together, additivity, zonal means and the sea-ice edge
+    plot_03c_distribution_additivity_zonal.ipynb   ... where the mean and the width changed together, additivity and the sea ice
     plot_03d_probability_ratios.ipynb        ... probability ratios and the shift-only ratio
     plot_04_slides.ipynb                     figures for talks, including how the forced-response figures are made
     plot_05_paper.ipynb                      the paper's main and supplementary figures, in print style (PDF and PNG)
-    plot_06_figure_candidates.ipynb          the candidate figures of the planning notes (A, B, C, E, F), the verification against ERA5 (V), the supplement (S) and the candidate layout left (L3)
+    plot_06_figure_candidates.ipynb          the candidate figures of the planning notes (A, B, C, E, F), the supplement (S) and the candidate layout left (L3)
     fingerprinting_01_calculations.ipynb     are the observed regional seasonal trends explained by the forcings, and is each forcing's size right? every step, saved
     fingerprinting_02_figures.ipynb          ... its figures, from the saved results
     ensemble_size.ipynb                      how many members are needed (after Milinski et al.)
@@ -80,7 +80,6 @@ So nothing in `utils/` or `statistics/` imports `config` or an analysis module (
 | the forced change put side by side: one summary, classes, tails, additivity | `response_change` (`rc`) |
 | probability ratios: hist-nat's chances, the thresholds, and how often members go beyond them | `probability_ratio` (`pr`) |
 | SAM: opening the index, its phases | `sam` |
-| zonal means of the change with their tests | `zonal` |
 | sea ice: the zones' names, its tests' labels, the Earth's radius and a polar cap's area (calc_04 does the rest, step by step) | `sea_ice` |
 | the ERA5 tests (Suarez-Gutierrez et al., 2021): treatments, where ERA5 falls, the field test, rank histograms, the spatial evaluation and its classes | `obs_evaluation` (`ev`) |
 | record curves | `observed_change` (`oc`) |
@@ -98,7 +97,7 @@ So nothing in `utils/` or `statistics/` imports `config` or an analysis module (
 | maps; every other chart | `antarctica`; `charts` |
 | labels of a latitude, a point, a selection, a period | `formatting` |
 | the step-by-step method figures; talk figures and their frames | `methods`; `slides` |
-| one analysis's panels | the module of the same name: `obs_evaluation` (`evp`), `response_change` (`rcp`), `observed_change` (`ocp`), `sea_ice` (`sip`), `zonal` (`zp`), `fingerprinting` (`fpp`) |
+| one analysis's panels | the module of the same name: `obs_evaluation` (`evp`), `response_change` (`rcp`), `observed_change` (`ocp`), `sea_ice` (`sip`), `fingerprinting` (`fpp`) |
 
 Every figure is made the same way: its axes first, then each layer drawn on them, then its labels. Maps take their axes from `antarctica` (`map_figure_size`, `map_axes`, then `colorbar_axis_below` for each colour bar, under the maps it is for, in a figure made with `layout='constrained'`). Every other plot gets its size from `charts.chart_figure_size` and its axes from a GridSpec (`fig.add_gridspec(...).subplots()`, also constrained). `charts` has the layers shared by many plots (lines, bands, a marker per model, a point per model and forcing), each a one-axis `plot_...` that styles its panel and a `..._grid` over a DataTree or a DataArray.
 
@@ -145,7 +144,6 @@ The second runs every notebook on the sample data, skipping the JASMIN-only sect
 - Seasons are DJF/MAM/JJA/SON, and DJF is labelled by the year of its December. Every experiment is cut at the end of 2014, so the record ends with DJF 2013 and "the final 21 years" are 1993–2013 in every experiment.
 - The width and mean tests (calc_02a's section *Quantiles, Width and Tails* and calc_02b's section *Mean Change and Signal to Noise*) compare an experiment's final 21 years with 10 random hist-nat members over the same years (a bootstrap from hist-nat alone), so one null distribution serves every experiment of a model.
 - Every section of calc_02a to calc_02c that has a *By SAM phase* subsection (the mean, the width and tails, the probability ratios) redoes its result in the seasons of each SAM phase: negative, neutral and positive, cut at hist-nat's terciles (in calc_02a, which saves them for the other two).
-- The zonal-mean figures (notebook plot_03c, section *Zonal Means and the Sea-Ice Edge*) follow the layout of Bracegirdle et al. (2024), [doi:10.1038/s41612-024-00822-y](https://doi.org/10.1038/s41612-024-00822-y), Figs 1–3, 6 and 8, but show every model on its own and this project's changes against hist-nat.
 - ERA5 evaluation follows Suarez-Gutierrez, Milinski and Maher (2021), *Clim. Dyn.* 57, 2557–2580, [doi:10.1007/s00382-021-05821-w](https://doi.org/10.1007/s00382-021-05821-w).
 
 ## Moved on 24 November 2026

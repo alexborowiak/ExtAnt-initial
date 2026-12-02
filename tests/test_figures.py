@@ -15,7 +15,6 @@ from extant.statistics import trend  # noqa: E402
 from extant.statistics import significance as sig  # noqa: E402
 from extant.utils import datatree  # noqa: E402
 from extant.plots import charts, obs_evaluation as evp  # noqa: E402
-from extant import response_change as rc  # noqa: E402
 from extant.plots import response_change as rcp  # noqa: E402
 
 
@@ -279,57 +278,6 @@ def test_method_panels():
     methods.plot_ratio_trials(trials, "probability ratio", ax=ax_b, alpha=0.45)
     methods.plot_shift_only(final, nat_final, thresholds, 1.0, "historical")
     assert methods.percentile_words(0.05) == ("95th", "5th")
-
-
-@pytest.fixture(scope="module")
-def zonal_inputs():
-    """A change summary with tails and zonal tests, and sea-ice edges, all synthetic."""
-    from extant import zonal
-
-    rng = np.random.default_rng(7)
-    lat, lon = np.arange(-87.5, -39.9, 5.0), np.arange(-180.0, 180.0, 30.0)
-    coords = {"model": ["A", "B"], "experiment": ["hist-GHG", "historical"], "season": ["DJF", "JJA", "MAM", "SON"],
-              "lat": lat, "lon": lon}
-    dims = tuple(coords)
-    random = lambda: xr.DataArray(rng.standard_normal(tuple(len(v) for v in coords.values())), dims=dims, coords=coords)
-    summary = xr.Dataset({
-        "mean_change": random() + 2, "width_change": random(), "upper_tail_change": random(),
-        "lower_tail_change": random(), "mean_robust": random() > 0, "width_significant": random() > 0.5,
-    })
-    pvalue = abs(random().mean("lon")) / 3
-    null = xr.full_like(pvalue.isel(experiment=0, drop=True), 0.3)
-    width = xr.Dataset({"width_pvalue": pvalue, "hist_nat_width": null * 10, "null_lower": -null, "null_upper": null})
-    zonal_ds = zonal.zonal_summary(summary, xr.Dataset({"pvalue": pvalue}), width)
-
-    edges = xr.DataArray(rng.uniform(-70, -60, (2, 3, 4)), dims=("model", "experiment", "season"),
-                         coords={"model": ["A", "B"], "experiment": ["hist-nat", "hist-GHG", "historical"],
-                                 "season": coords["season"]})
-    return summary, zonal_ds, edges
-
-
-def test_zonal_layers(zonal_inputs):
-    """A zonal figure as notebook plot_03c draws it: the four changes across, one line per experiment, the dots, hist-nat's
-    band and the ice edges."""
-    from extant.plots import formatting, zonal as zp
-
-    _, zonal_ds, edges = zonal_inputs
-    columns = list(rc.EXTREMES)
-    season_ds = zonal_ds.sel(season="JJA")
-    axes = _axes(2, len(columns), sharex=True, sharey="col")
-    charts.bands_grid(season_ds["null_lower"], season_ds["null_upper"], "lat", "model", None, axes=axes[:, 3],
-                      color=zp.NULL_COLOR)
-    for experiment in season_ds["experiment"].values:
-        experiment_ds = season_ds.sel(experiment=experiment)
-        charts.lines_grid(experiment_ds[columns].to_dataarray("column"), "lat", "model", "column", axes=axes)
-        charts.significant_dots_grid(experiment_ds["mean_change"], experiment_ds["mean_pvalue"] < 0.05, "lat", "model",
-                                     None, axes=axes[:, 0])
-        zp.ice_edge_lines_grid(edges.sel(experiment=experiment, season="JJA").expand_dims(column=columns), "model",
-                               "column", axes=axes)
-    axes[0, 0].xaxis.set_major_formatter(formatting.latitude_label)
-    assert formatting.latitude_label(-60) == "60°S"
-    #(c): A line per experiment in each panel, and a dashed edge where there is one
-    assert len(axes[0, 1].lines) >= season_ds.sizes["experiment"]
-    assert zp.plot_ice_edge_line(xr.DataArray(np.nan)) is None
 
 
 def test_sea_ice_panels():
