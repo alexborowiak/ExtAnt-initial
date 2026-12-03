@@ -74,7 +74,7 @@ JASMIN_SECTIONS = {
     "plot_02_sea_ice": {"Full data", "Year-to-year correlation"},
     "plot_03a_mean_and_signal_to_noise": {"Full data"},
     "plot_03b_quantiles_and_width": {"Full data"},
-    "plot_03c_distribution_additivity_zonal": {"Full data", "Year-to-year correlation"},
+    "plot_03c_distribution_additivity_sea_ice": {"Full data", "Year-to-year correlation"},
     "plot_03d_probability_ratios": {"Full data"},
     "plot_04_slides": {"Full data"},
     "plot_05_paper": {"Full data"},

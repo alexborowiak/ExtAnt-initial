@@ -23,7 +23,7 @@ notebooks/
     plot_02_sea_ice.ipynb                    the figures of calc_04, from the saved results
     plot_03a_mean_and_signal_to_noise.ipynb  the forced response figures, from calc_02a to calc_02c's results (four for every result, from what goes in to how many models agree): the mean change and S/N
     plot_03b_quantiles_and_width.ipynb       ... the quantile response, and the change in width and which tail
-    plot_03c_distribution_additivity_zonal.ipynb   ... where the mean and the width changed together, additivity and the sea ice
+    plot_03c_distribution_additivity_sea_ice.ipynb ... where the mean and the width changed together, additivity and the sea ice
     plot_03d_probability_ratios.ipynb        ... probability ratios and the shift-only ratio
     plot_04_slides.ipynb                     figures for talks, including how the forced-response figures are made
     plot_05_paper.ipynb                      the paper's main and supplementary figures, in print style (PDF and PNG)
