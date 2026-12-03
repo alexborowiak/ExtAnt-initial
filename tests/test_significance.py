@@ -1,6 +1,7 @@
-"""The hist-nat bootstrap gives exactly the numbers of the per-trial xarray code, and detects a widening and a shift; the
+"""The hist-nat bootstrap gives exactly the numbers of each trial's draws pooled, and detects a widening and a shift; the
 permutation test and the bootstrap of members against scipy and against theory."""
 
+import warnings
 from functools import partial
 
 import numpy as np
@@ -24,41 +25,49 @@ def _ensemble(n_members, n_years=11, shift=0.0, scale=1.0):
     return xr.DataArray(values, dims=tuple(coords), coords=coords)
 
 
-def _slow_quantile_range(da, quantiles=(0.05, 0.95), dims=("member", "year")):
-    """The original quantile_range: xarray's quantile (numpy's nanquantile, series by series)."""
-    q = da.quantile(quantiles, dim=[d for d in dims if d in da.dims], skipna=True)
-    return q.sel(quantile=quantiles[1], drop=True) - q.sel(quantile=quantiles[0], drop=True)
+def test_create_bootstrap_tree_cuts_the_complete_windows_ending_in_the_years_given():
+    """Members over 1965-2004 and 21-year windows: 1980's is not complete and 2010 is outside, so 2 windows each."""
+    ensemble = _ensemble(3, n_years=40)
+    pool = sig.create_bootstrap_tree(ensemble.to_dataset(name="tas"), window=21, last_years=[1980, 1990, 2004, 2010])
+    assert pool.sizes["member"] == 3 * 2 and pool.sizes["year"] == 21
+    assert sorted(set(pool["window_end"].values)) == [1990, 2004]
+    np.testing.assert_array_equal(pool.tas.sel(member=(1, 1990)).transpose("year", ...).values,
+                                  ensemble.sel(member=1, year=slice(1970, 1990)).values)
 
 
-def _slow_hist_nat_samples(hist_nat, n_sample, quantiles, n_trials, seed):
-    """The bootstrap the slow way: gather each trial's members and take xarray quantiles over all their years."""
-    rng = np.random.default_rng(seed)
-    members = np.argpartition(rng.random((n_trials, hist_nat.sizes["member"])), n_sample - 1, axis=1)[:, :n_sample]
-    pool = hist_nat.isel(member=xr.DataArray(members, dims=("trial", "sample_member")))
-    return _slow_quantile_range(pool, quantiles, ("sample_member", "year")).astype("float32").assign_coords(
-        trial=np.arange(n_trials))
+def test_bootstrap_draws_repeat_members_and_follow_the_seed():
+    draws = sig.bootstrap_draws(5, n_draws=3, n_trials=1000, seed=0)
+    assert draws.shape == (1000, 3) and draws.min() == 0 and draws.max() == 4
+    assert any(len(set(row)) < 3 for row in draws), "with replacement, some trials draw a member twice"
+    np.testing.assert_array_equal(draws, sig.bootstrap_draws(5, n_draws=3, n_trials=1000, seed=0))
 
 
-@pytest.mark.parametrize("dask", [False, True])
-def test_bootstrap_qrange_equals_the_per_trial_code(dask):
-    hist_nat = _ensemble(14, n_years=21)
-    slow = _slow_hist_nat_samples(hist_nat, 8, (0.05, 0.95), 170, seed=4)
-    fast = sig.bootstrap_qrange(hist_nat.chunk({"lat": 1}) if dask else hist_nat, n_members=8, quantiles=(0.05, 0.95), n_trials=170, seed=4)
-    np.testing.assert_array_equal(fast.transpose(*slow.dims).values, slow.values)
+@pytest.mark.parametrize("statistic", ["width", "mean"])
+def test_bootstrap_trials_are_each_trials_draws_pooled(statistic):
+    """Each trial rebuilt from bootstrap_draws (same seed) gives bootstrap_trials' number, NaN skipped."""
+    pool = _ensemble(30, n_years=21).to_dataset(name="tas")
+    if statistic == "width":
+        func, kwargs = quantile_range, {"quantiles": (0.05, 0.95), "dims": ("draw", "year")}
+    else:
+        func, kwargs = xr.Dataset.mean, {"dim": ["draw", "year"]}
+    trials = sig.bootstrap_trials(pool, func, n_draws=10, n_trials=200, chunks={"lat": 1}, seed=4, **kwargs).compute()
+    draws = sig.bootstrap_draws(30, n_draws=10, n_trials=200, seed=4)
+    values = pool.tas.transpose("member", "year", ...).values
+    for trial in (0, 1, 100, 199):
+        pooled = values[draws[trial]].reshape(-1, *values.shape[2:])
+        with warnings.catch_warnings():
+            #(c): numpy warns at the all-NaN point, whose trials are NaN too
+            warnings.simplefilter("ignore", RuntimeWarning)
+            expected = (np.diff(np.nanquantile(pooled, [0.05, 0.95], axis=0), axis=0)[0] if statistic == "width"
+                        else np.nanmean(pooled, axis=0))
+        np.testing.assert_allclose(trials.tas.sel(trial=trial).transpose("season", "lat", "lon"), expected, rtol=1e-10)
 
 
-def test_bootstrap_qrange_on_a_dataset_is_the_same():
-    """Mapped over a DataTree, the function is given Datasets."""
-    hist_nat = _ensemble(14, n_years=21)
-    from_array = sig.bootstrap_qrange(hist_nat, n_members=8, quantiles=(0.05, 0.95), n_trials=50, seed=0)
-    from_dataset = sig.bootstrap_qrange(hist_nat.to_dataset(name="tas"), n_members=8, quantiles=(0.05, 0.95), n_trials=50, seed=0)
-    np.testing.assert_array_equal(from_dataset.tas.values, from_array.values)
-
-
-def test_the_bootstrap_test_detects_a_wider_experiment():
-    """The width test as notebook calc_02a runs it: the experiment's width against 10 hist-nat members over the same years."""
-    hist_nat = _ensemble(30, n_years=21)
-    trials = sig.bootstrap_qrange(hist_nat, n_members=10, quantiles=(0.05, 0.95), n_trials=300, seed=0)
+def test_the_width_test_detects_a_wider_experiment():
+    """The width test as notebook calc_02a runs it: the experiment's width against 10 draws from hist-nat's pool."""
+    pool = _ensemble(30, n_years=21)
+    trials = sig.bootstrap_trials(pool, quantile_range, n_draws=10, n_trials=300, quantiles=(0.05, 0.95),
+                                  dims=("draw", "year"))
     for experiment, expected in ((_ensemble(30, n_years=21, scale=2.0), "wide"), (_ensemble(30, n_years=21), "same")):
         pvalue = sig.pvalue_two_sided(trials, quantile_range(experiment))
         assert float(pvalue.min()) >= 1 / 301 and float(pvalue.max()) <= 1
@@ -75,48 +84,10 @@ def test_pvalue_is_nan_where_the_observed_value_is():
     assert np.isnan(float(pvalue[1])) and float(pvalue[2]) == pytest.approx(2 / 101)
 
 
-def test_hist_nat_bootstrap_needs_enough_members():
-    with pytest.raises(ValueError):
-        sig.bootstrap_qrange(_ensemble(8, n_years=21), n_members=10, quantiles=(0.05, 0.95), n_trials=10, seed=0)
-
-
-def test_bootstrap_draws_are_the_trials_of_bootstrap_qrange():
-    """Each trial rebuilt from bootstrap_draws (same seed) gives bootstrap_qrange's number, as the schematic checks."""
-    hist_nat = _ensemble(30, n_years=21).isel(season=0, lat=0, lon=0)
-    selected = sig.bootstrap_draws(30, n_members=10, n_trials=300, seed=4)
-    trials = sig.bootstrap_qrange(hist_nat, n_members=10, quantiles=(0.05, 0.95), n_trials=300, seed=4)
-    values = hist_nat.values
-    for trial in (0, 1, 150, 299):
-        width = np.diff(np.nanquantile(values[selected[trial]], [0.05, 0.95]))[0]
-        np.testing.assert_allclose(width, float(trials.sel(trial=trial)), atol=1e-5)
-    assert int(selected.sum(1).min()) == int(selected.sum(1).max()) == 10
-
-
-@pytest.mark.parametrize("dask", [False, True])
-def test_bootstrap_mean_is_that_of_each_trial(dask):
-    """Each trial rebuilt from bootstrap_draws (same seed) gives the same mean, NaN skipped."""
-    hist_nat = _ensemble(30, n_years=21, shift=250.0)
-    selected = sig.bootstrap_draws(30, n_members=10, n_trials=200, seed=4)
-    data = hist_nat.chunk({"lat": 1}) if dask else hist_nat
-    means = sig.bootstrap_mean(data, n_members=10, n_trials=200, seed=4)
-    values = hist_nat.transpose("member", "year", ...).values
-    for trial in (0, 1, 100, 199):
-        pooled = values[selected[trial]].reshape(-1, *values.shape[2:])
-        np.testing.assert_allclose(means.sel(trial=trial).transpose("season", "lat", "lon"),
-                                   np.nanmean(pooled, axis=0), rtol=1e-12)
-
-
-def test_bootstrap_mean_on_a_dataset_is_the_same():
-    hist_nat = _ensemble(14, n_years=21)
-    from_array = sig.bootstrap_mean(hist_nat, n_members=8, n_trials=50, seed=0)
-    from_dataset = sig.bootstrap_mean(hist_nat.to_dataset(name="tas"), n_members=8, n_trials=50, seed=0)
-    np.testing.assert_array_equal(from_dataset.tas.values, from_array.values)
-
-
 def test_the_mean_test_finds_a_shift():
-    """The mean test as notebook calc_02b runs it: the experiment's mean against 10 hist-nat members over the same years."""
-    hist_nat = _ensemble(30, n_years=21)
-    trials = sig.bootstrap_mean(hist_nat, n_members=10, n_trials=300, seed=0)
+    """The mean test as notebook calc_02b runs it: the experiment's change against 10 draws from hist-nat's pool."""
+    pool = _ensemble(30, n_years=21)
+    trials = sig.bootstrap_trials(pool, xr.DataArray.mean, n_draws=10, n_trials=300, dim=["draw", "year"])
     for experiment, expected in ((_ensemble(30, n_years=21, shift=0.5), "shifted"), (_ensemble(30, n_years=21), "same")):
         pvalue = sig.pvalue_two_sided(trials, experiment.mean(["member", "year"]))
         significant = float((pvalue < 0.05).mean())

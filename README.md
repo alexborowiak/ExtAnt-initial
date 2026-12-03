@@ -62,7 +62,7 @@ So nothing in `utils/` or `statistics/` imports `config` or an analysis module (
 | a trend, its line, detrending, LOWESS, an ensemble's forced response, Mann-Kendall | `statistics/trend`: `trend` (per year), `linear_fit`, `detrend`, `lowess`, `forced_response`, `grid_mk` |
 | skewness, kurtosis | `statistics/moments`: `skewness`, `excess_kurtosis` |
 | quantiles, a width, quantiles in a moving window | `statistics/quantiles` (`qc`): `nan_quantile`, `pooled_quantiles`, `quantile_range`, `centred_rolling_quantiles` |
-| p-values, bootstraps, the permutation test, the t-test, how many models agree | `statistics/significance` (`sig`): `pvalue_two_sided`, `bootstrap_qrange`, `bootstrap_mean`, `bootstrap_draws`, `bootstrap_member_mean`, `resample_weights`, `resample_members`, `weighted_member_sums`, `quantile_shift`, `member_block_pvalue`, `permutation_weights`, `ttest_welch`, `model_agreement`, `significant_counts`, `significant_sign`, `robust_sign` |
+| p-values, bootstraps, the permutation test, the t-test, how many models agree | `statistics/significance` (`sig`): `pvalue_two_sided`, `create_bootstrap_tree`, `bootstrap_draws`, `bootstrap_trials`, `bootstrap_member_mean`, `resample_weights`, `resample_members`, `weighted_member_sums`, `quantile_shift`, `member_block_pvalue`, `permutation_weights`, `ttest_welch`, `model_agreement`, `significant_counts`, `significant_sign`, `robust_sign` |
 | signal-to-noise, the noise through time, the area where an S/N has emerged | `statistics/emergence`: `proper_sn`, `linear_sn`, `self_signal_to_noise`, `rolling_std`, `emergence_surface_area_percent` |
 | area weights, area means, the mean of named regions | `statistics/spatial`: `area_weights`, `area_mean`, `regional_mean`, `regional_means` |
 | kernel density estimates | `statistics/kde`: `kde`, `kde_bandwidth` |
@@ -142,7 +142,7 @@ The second runs every notebook on the sample data, skipping the JASMIN-only sect
 ## Notes
 
 - Seasons are DJF/MAM/JJA/SON, and DJF is labelled by the year of its December. Every experiment is cut at the end of 2014, so the record ends with DJF 2013 and "the final 21 years" are 1993–2013 in every experiment.
-- The width and mean tests (calc_02a's section *Quantiles, Width and Tails* and calc_02b's section *Mean Change and Signal to Noise*) compare an experiment's final 21 years with 10 random hist-nat members over the same years (a bootstrap from hist-nat alone), so one null distribution serves every experiment of a model.
+- The width and mean tests (calc_02a's section *Quantiles, Width and Tails* and calc_02b's section *Mean Change and Signal to Noise*) compare an experiment's final 21 years with 10 hist-nat member-windows drawn with replacement from the 21-year windows that miss the volcanic eruptions (`config.QUIET_WINDOW_LAST_YEARS`), the forced response removed (a bootstrap from hist-nat alone), so one null distribution serves every experiment of a model.
 - Every section of calc_02a to calc_02c that has a *By SAM phase* subsection (the mean, the width and tails, the probability ratios) redoes its result in the seasons of each SAM phase: negative, neutral and positive, cut at hist-nat's terciles (in calc_02a, which saves them for the other two).
 - ERA5 evaluation follows Suarez-Gutierrez, Milinski and Maher (2021), *Clim. Dyn.* 57, 2557–2580, [doi:10.1007/s00382-021-05821-w](https://doi.org/10.1007/s00382-021-05821-w).
 

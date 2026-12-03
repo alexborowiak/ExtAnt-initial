@@ -207,10 +207,11 @@ def test_method_panels():
 
     hist, nat = members(30, 2.0, 1.2), members(30)
     final, nat_final = hist.isel(year=slice(-21, None)), nat.isel(year=slice(-21, None))
-    selected = sig.bootstrap_draws(30, n_members=10, n_trials=200, seed=0)
+    selected = sig.bootstrap_draws(30, n_draws=10, n_trials=200)
 
     #(c): The bootstrap of the width: a, the trials (checked against the test's), c
-    trial_widths = sig.bootstrap_qrange(nat_final, n_members=10, quantiles=(0.05, 0.95), n_trials=200, seed=0)
+    trial_widths = sig.bootstrap_trials(nat_final, qc.quantile_range, n_draws=10, n_trials=200, quantiles=(0.05, 0.95),
+                                        dims=("draw", "year")).compute()
     width = qc.quantile_range(final)
     fig = plt.figure(figsize=(11, 15))
     ax_a, flow_axes, trial_axes, ax_c = methods.schematic_axes(fig)
@@ -221,7 +222,7 @@ def test_method_panels():
     methods.plot_trial_distribution(trial_widths, width, float(qc.quantile_range(nat_final)), "historical", 30, ax=ax_c)
 
     #(c): The bootstrap of the mean, and the permutation test
-    trial_means = sig.bootstrap_mean(nat_final, n_members=10, n_trials=200, seed=0)
+    trial_means = sig.bootstrap_trials(nat_final, xr.DataArray.mean, n_draws=10, n_trials=200, dim=["draw", "year"]).compute()
     fig = plt.figure(figsize=(11, 15))
     ax_a, flow_axes, trial_axes, ax_c = methods.schematic_axes(fig)
     methods.plot_two_ensembles(nat_final, final, "historical", ax=ax_a)

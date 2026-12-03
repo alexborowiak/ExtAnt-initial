@@ -6,8 +6,8 @@ analysis's own: putting the results side by side, each experiment's final ``WIND
 figures can answer the combined question: where has the mean shifted, where has the distribution widened or narrowed,
 which tail has stretched, and where have both happened.
 
-    the mean     the mean response, its tests (``significance.bootstrap_mean``, ``significance.member_block_pvalue``) and S/N
-    the width    the change in Q95 - Q05 and its hist-nat bootstrap test (``significance.bootstrap_qrange``)
+    the mean     the mean response, its tests (``significance.bootstrap_trials``, ``significance.member_block_pvalue``) and S/N
+    the width    the change in Q95 - Q05 and its hist-nat bootstrap test (``significance.bootstrap_trials``)
     the tails    how each tail's length changes, measured from the median
 
 Sections

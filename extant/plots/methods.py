@@ -218,8 +218,9 @@ def plot_width_trials(hist_nat, selected, trials, trial_axes, quantiles=(0.05, 0
     ``trials``.
 
     Args:
-        hist_nat (xr.DataArray): hist-nat's final years at one point, on (member, year).
-        selected (np.ndarray): (trial, member) True for each trial's hist-nat members.
+        hist_nat (xr.DataArray): The bootstrap's pool at one point, on (member, year), e.g. hist-nat's member-windows.
+        selected (np.ndarray): Each trial's members: (trial, draw) positions in the pool, repeats allowed
+            (``sig.bootstrap_draws``), or (trial, member) True for each.
         trials (xr.DataArray): Each trial's width, on (trial,).
         trial_axes (np.ndarray): The 3 × 3 example axes of ``schematic_axes``.
         quantiles (tuple[float, float]): The width's lower and upper quantile.
@@ -249,8 +250,9 @@ def plot_mean_trials(hist_nat, selected, trials, trial_axes):
     ``trials``.
 
     Args:
-        hist_nat (xr.DataArray): hist-nat's final years at one point, on (member, year).
-        selected (np.ndarray): (trial, member) True for each trial's hist-nat members.
+        hist_nat (xr.DataArray): The bootstrap's pool at one point, on (member, year), e.g. hist-nat's member-windows.
+        selected (np.ndarray): Each trial's members: (trial, draw) positions in the pool, repeats allowed
+            (``sig.bootstrap_draws``), or (trial, member) True for each.
         trials (xr.DataArray): Each trial's mean, on (trial,).
         trial_axes (np.ndarray): The 3 × 3 example axes of ``schematic_axes``.
     """

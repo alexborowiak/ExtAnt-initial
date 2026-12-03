@@ -12,7 +12,7 @@ from extant import obs_evaluation as ev
 from extant import preprocessing as pp
 from extant.statistics import quantiles as qc
 from extant.statistics import significance as sig
-from extant.config import WINDOW
+from extant.config import QUIET_WINDOW_LAST_YEARS, WINDOW
 
 #(t): The sample in this repository: <model>_<experiment>_sample.nc (monthly tas in K) and era5_sample.nc
 SAMPLE_DIR = Path(__file__).resolve().parent / "data"
@@ -78,7 +78,10 @@ def test_era5_sample_lines_up_with_the_models(season_tree, era5_seasonal):
 
 def test_hist_nat_bootstrap_on_the_sample(season_tree):
     """The bootstrap mapped over every model's hist-nat, as notebooks calc_02a and calc_02b run it."""
-    trials = datatree.reduce_to_dataset(season_tree.match("*/hist-nat"), partial(sig.bootstrap_qrange, n_members=10, quantiles=(0.05, 0.95), n_trials=200, seed=0))
+    bootstrap_tree = season_tree.match("*/hist-nat").map_over_datasets(
+        partial(sig.create_bootstrap_tree, window=WINDOW, last_years=QUIET_WINDOW_LAST_YEARS))
+    trials = datatree.reduce_to_dataset(bootstrap_tree, partial(
+        sig.bootstrap_trials, func=qc.quantile_range, n_draws=10, n_trials=200, quantiles=(0.05, 0.95), dims=("draw", "year")))
     assert set(trials.dims) == {"model", "experiment", "trial", "season", "lat", "lon"}
     assert trials.tas.notnull().all()
     hist_nat = season_tree["HadGEM3-GC31-LL/hist-nat"].tas

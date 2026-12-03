@@ -31,9 +31,6 @@ GROUP = "interp"
 
 #(t): Length in years of every window: the rolling quantiles and noise, and the final period compared with hist-nat
 WINDOW = 21
-Q_LOW, Q_HIGH = 0.05, 0.95
-QRANGE_QUANTILES = (Q_LOW, Q_HIGH)
-TAIL_QUANTILES = (Q_LOW, 0.50, Q_HIGH)
 
 #(t): Index of the last year whose centred WINDOW-year window is complete: the centre of the final WINDOW years
 LAST_FULL_YEAR = -(WINDOW // 2 + 1)
@@ -72,6 +69,16 @@ N_BOOTSTRAP_MEMBERS = 10
 
 #(t): Trials of that bootstrap, the same in both tests (trial k draws the same members in each)
 N_TRIALS = 1000
+
+#(t): Volcanic eruptions whose cooling that bootstrap's windows avoid: Krakatoa, Santa María, Katmai, Agung, El Chichón
+#(t): and Pinatubo, each affecting its year and the 2 after
+ERUPTION_YEARS = [1883, 1902, 1912, 1963, 1982, 1991]
+
+#(t): The last years of the bootstrap's quiet WINDOW-year windows: every year whose window, ending in it, misses those
+#(t): years (1850-1882, 1935-1962, 2014-2020; a window ending before 1870 is not complete and is left out)
+QUIET_WINDOW_LAST_YEARS = [last for last in range(1850, 2021)
+                           if not {year for eruption in ERUPTION_YEARS for year in range(eruption, eruption + 3)}
+                           & set(range(last - WINDOW + 1, last + 1))]
 
 #(t): Which test says the mean has changed, where the mean and the width are put together (notebooks plot_03c and
 #(t): plot_05): 'significant' (the hist-nat bootstrap, calc_02b section *Mean Change and Signal to Noise*), 'emerged' (S/N) or 'robust' (both)
