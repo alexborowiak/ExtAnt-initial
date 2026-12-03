@@ -261,8 +261,9 @@ def bootstrap_trials(pool, func, n_draws, n_trials, chunks=None, seed=0, **kwarg
     (draw, year) values, e.g. ``qc.quantile_range`` with ``dims=('draw', 'year')`` for the width or
     ``xr.Dataset.mean`` with ``dim=['draw', 'year']`` for the mean. Every grid point uses the same draws, and the
     same seed and pool size give the same draws, so the width and the mean are tested on the same trials.
-    ``func`` runs on the cluster block by block, so it must come from a module the cluster has (an uploaded package,
-    xarray), not from a notebook.
+    The draws are picked inside each block (``_block_trials``), so the drawn values only exist inside one task at a
+    time. ``func`` runs on the cluster block by block, so it must come from a module the cluster has (an uploaded
+    package, xarray), not from a notebook.
 
     Example: a pool of 200 member-windows of 21 years and 10 draws. Trial 0 draws positions [17, 152, 17, 88, ...]:
     member-window 17 twice, so its 21 values count twice among the trial's 210, and the width is Q95 - Q05 of those
@@ -273,24 +274,91 @@ def bootstrap_trials(pool, func, n_draws, n_trials, chunks=None, seed=0, **kwarg
         func: Reduces one block on (trial, draw, year, ...) to (trial, ...).
         n_draws (int): Draws per trial.
         n_trials (int): Trials.
-        chunks (dict | None): Chunks of the other dims, e.g. ``{'season': 1, 'lat': 10, 'lon': 20}``. A block holds
-            n_trials x n_draws x years values at each of its points, so keep blocks small.
+        chunks (dict | None): Chunks of the other dims, e.g. ``{'season': 1, 'lat': 10, 'lon': 20}``. A task holds
+            n_trials x n_draws x years values at each of its block's points, so keep blocks small.
         seed (int): Random seed.
         **kwargs: Passed on to ``func``.
 
     Returns:
-        The same type, with ``member`` and ``year`` replaced by ``trial`` (numbered from 0), lazy.
+        The same type, with ``member`` and ``year`` replaced by ``trial`` (numbered from 0, the first dim), lazy.
     """
-    draws_da = xr.DataArray(bootstrap_draws(pool.sizes['member'], n_draws, n_trials, seed),
-                            dims=['trial', 'draw'], coords={'trial': np.arange(n_trials)})
+    draws_arr = bootstrap_draws(pool.sizes['member'], n_draws, n_trials, seed)
+
     #(c): The draws are positions, so the member index goes: xarray can't index a MultiIndex with a 2-D array
     member_coords = [name for name, coord in pool.coords.items() if 'member' in coord.dims]
-    pool_trials = (pool.drop_vars(member_coords)
-                   .chunk({**(chunks or {}), 'member': -1, 'year': -1})
-                   .isel(member=draws_da))
+    pool = pool.drop_vars(member_coords).chunk({**(chunks or {}), 'member': -1, 'year': -1})
+
     #(c): What one block returns, so dask knows the result's shape without running func: (trial, ...)
-    template = pool_trials.isel(draw=0, year=0, drop=True).astype(float)
-    return xr.map_blocks(func, pool_trials, kwargs=kwargs, template=template)
+    template = pool.isel(member=0, year=0, drop=True).astype(float).expand_dims(trial=np.arange(n_trials))
+
+    trials = xr.map_blocks(_block_trials, pool, kwargs={'func': func, 'draws_arr': draws_arr, **kwargs}, template=template)
+
+    return trials
+
+
+def _block_trials(block, func, draws_arr, **kwargs):
+    """One block's trials: its members picked by ``draws_arr`` (numpy indexing, in memory), then reduced by ``func``.
+
+    Example: a block of 120 member-windows × 21 years at 50 points, with draws_arr of shape (1000, 10), becomes
+    (1000, 10, 21, 50) values, which ``func`` reduces to (1000, 50).
+
+    Args:
+        block (xr.Dataset | xr.DataArray): One block of the pool, on (member, year, ...), every member and year.
+        func: Reduces (trial, draw, year, ...) to (trial, ...).
+        draws_arr (np.ndarray): (trial, draw) positions in the pool, from ``bootstrap_draws``.
+        **kwargs: Passed on to ``func``.
+
+    Returns:
+        The same type, on (trial, ...).
+    """
+    draws_da = xr.DataArray(draws_arr, dims=['trial', 'draw'], coords={'trial': np.arange(len(draws_arr))})
+
+    drawn = block.isel(member=draws_da)
+
+    block_trials = func(drawn, **kwargs).transpose('trial', ...)
+
+    return block_trials
+
+    
+
+# @skip_empty
+# def bootstrap_trials(pool, func, n_draws, n_trials, chunks=None, seed=0, **kwargs):
+#     """Each bootstrap trial's statistic: ``func`` of its draws' values pooled, from ``bootstrap_draws``.
+
+#     Every trial draws ``n_draws`` members of the pool with replacement and ``func`` reduces its
+#     (draw, year) values, e.g. ``qc.quantile_range`` with ``dims=('draw', 'year')`` for the width or
+#     ``xr.Dataset.mean`` with ``dim=['draw', 'year']`` for the mean. Every grid point uses the same draws, and the
+#     same seed and pool size give the same draws, so the width and the mean are tested on the same trials.
+#     ``func`` runs on the cluster block by block, so it must come from a module the cluster has (an uploaded package,
+#     xarray), not from a notebook.
+
+#     Example: a pool of 200 member-windows of 21 years and 10 draws. Trial 0 draws positions [17, 152, 17, 88, ...]:
+#     member-window 17 twice, so its 21 values count twice among the trial's 210, and the width is Q95 - Q05 of those
+#     210.
+
+#     Args:
+#         pool (xr.Dataset | xr.DataArray): On (member, year, ...), e.g. ``create_bootstrap_tree`` output.
+#         func: Reduces one block on (trial, draw, year, ...) to (trial, ...).
+#         n_draws (int): Draws per trial.
+#         n_trials (int): Trials.
+#         chunks (dict | None): Chunks of the other dims, e.g. ``{'season': 1, 'lat': 10, 'lon': 20}``. A block holds
+#             n_trials x n_draws x years values at each of its points, so keep blocks small.
+#         seed (int): Random seed.
+#         **kwargs: Passed on to ``func``.
+
+#     Returns:
+#         The same type, with ``member`` and ``year`` replaced by ``trial`` (numbered from 0), lazy.
+#     """
+#     draws_da = xr.DataArray(bootstrap_draws(pool.sizes['member'], n_draws, n_trials, seed),
+#                             dims=['trial', 'draw'], coords={'trial': np.arange(n_trials)})
+#     #(c): The draws are positions, so the member index goes: xarray can't index a MultiIndex with a 2-D array
+#     member_coords = [name for name, coord in pool.coords.items() if 'member' in coord.dims]
+#     pool_trials = (pool.drop_vars(member_coords)
+#                    .chunk({**(chunks or {}), 'member': -1, 'year': -1})
+#                    .isel(member=draws_da))
+#     #(c): What one block returns, so dask knows the result's shape without running func: (trial, ...)
+#     template = pool_trials.isel(draw=0, year=0, drop=True).astype(float)
+#     return xr.map_blocks(func, pool_trials, kwargs=kwargs, template=template)
 
 
 # ---------------------------------------------------------------------------
