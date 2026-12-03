@@ -27,9 +27,12 @@ import scipy.special
 import xarray as xr
 from numba import njit, prange
 
+from extant import config
+
+
 from ..utils.datatree import skip_empty
 from .quantiles import numpy_lerp
-
+from ..config import Q_LOW, Q_HIGH
 
 # ---------------------------------------------------------------------------
 # Weighted sums over the members, for resampling
@@ -103,6 +106,89 @@ def pvalue_two_sided(samples, observed, dim="trial", method="tails"):
 # ---------------------------------------------------------------------------
 # Members drawn with replacement
 # ---------------------------------------------------------------------------
+
+
+#(t): Volcanically quiet windows: every year whose config.WINDOW-year window, ending in it, misses each eruption
+#(t): year and the 2 years after (Krakatoa, Santa María, Katmai, Agung, El Chichón, Pinatubo)
+ERUPTION_YEARS = [1883, 1902, 1912, 1963, 1982, 1991]
+affected_years = {year for eruption in ERUPTION_YEARS for year in range(eruption, eruption + 3)}
+QUIET_WINDOW_LAST_YEARS =np.array([last for last in range(1850, 2021)
+                           if not affected_years & set(range(last - config.WINDOW + 1, last + 1))])
+
+@skip_empty
+def create_bootstrap_tree(ds):
+    return (ds.rolling(year=config.WINDOW).construct('window')
+            .sel(year=ds.year.isin(QUIET_WINDOW_LAST_YEARS))
+            .dropna('year', how='any')
+            .rename(member='member_true', year='window_end')
+            .stack(member=['member_true', 'window_end'])
+            .rename(window='year'))
+
+
+def quantile_range(block_da):
+    """Each trial's Q95 - Q05 in one block: its draws' values, members and years pooled."""
+    q_da = block_da.quantile([Q_LOW, Q_HIGH], dim=['draw', 'year'], skipna=False)
+    return q_da.sel(quantile=Q_HIGH, drop=True) - q_da.sel(quantile=Q_LOW, drop=True)
+
+
+
+# ---------------------------------------------------------------------------
+# The hist-nat bootstrap of the width and of the mean
+# ---------------------------------------------------------------------------
+# A trial's Q-range pools some members' values. Instead of gathering and sorting
+# those values for every trial, each grid point's pool is sorted once, and each
+# trial reads its quantiles off it by walking in from the nearer end and counting
+# only its own members' values: a few dozen steps for Q05 and Q95 instead of a sort.
+#
+# Example: a trial of 10 members x 21 years has 210 values, so np.quantile puts
+# Q05 at position 209 * 0.05 = 10.45, between the trial's 11th and 12th smallest
+# values. Walking up the sorted pool and counting only the trial's values, the
+# walk stops at the 12th. Q95, at 198.55, is the 11th and 12th largest, so that
+# walk starts from the top. Notebook calc_02a (section *Quantiles, Width and Tails*) goes through it on one trial.
+def bootstrap_trials(bootstrap_da, func, **kwargs):
+    """Each bootstrap trial's statistic from hist-nat's member-windows, drawn with replacement.
+
+    Every trial draws config.N_BOOTSTRAP_MEMBERS member-windows at random, repeats allowed,
+    pools their years, and applies ``func`` (e.g. ``sig.quantile_range`` for the width,
+    ``sig.block_mean`` for the mean). The draws come from seed 0, so every call uses the
+    same member-windows, and the width and the mean are tested on the same trials.
+
+    Args:
+        bootstrap_da (xr.DataArray): hist-nat's quiet windows on (member, year, season, lat, lon),
+            ``member`` stacked from (member_true, window_end), ``year`` 0-20 within the window.
+        func: A function from an uploaded module (``sig``), taking one block on
+            (trial, draw, year, ...) and returning it on (trial, ...).
+        **kwargs: Passed on to ``func``, e.g. ``quantiles=QRANGE_QUANTILES``.
+
+    Returns:
+        xr.DataArray: The statistic of every trial, on (trial, season, lat, lon), lazy.
+
+    Example: a pool of 200 member-windows and 10 draws. Trial 0 draws positions
+    [17, 152, 17, 88, ...]: member-window 17 twice, so its 21 years count twice
+    among the trial's 210 values. ``sig.quantile_range`` then gives Q95 - Q05 of those 210.
+    """
+    #(t): The draws, the same every call (seed 0), so the width and the mean use the same member-windows: (trial, draw)
+    rng = np.random.default_rng(0)
+
+    # Array of integers that range betwen 0 and the number of members, and has shape of the number of trails 
+    # by the number we want to select. E.g. most likely 10
+    bootstrap_indices_da = xr.DataArray(
+        rng.integers(0, bootstrap_da.sizes['member'], size=(config.N_TRIALS, config.N_BOOTSTRAP_MEMBERS)),
+        dims=['trial', 'draw'], coords={'trial': np.arange(config.N_TRIALS)},
+    )
+    
+    #(t): The pool without its (member_true, window_end) index, chunked over space only: member and year whole
+    bootstrap_da = (bootstrap_da.drop_vars(['member', 'member_true', 'window_end'])
+               .chunk({'member': -1, 'year': -1, 'season': 1, 'lat': 10, 'lon': 20}))
+    
+    #(t): Every trial's draws, and what one block returns (dask's template): (trial, season, lat, lon)
+    pool_trials_da = bootstrap_da.isel(member=bootstrap_indices_da)
+    
+    template_da = pool_trials_da.isel(draw=0, year=0, drop=True)
+
+    output_da = xr.map_blocks(func, pool_trials_da, kwargs=kwargs, template=template_da)
+    
+    return output_da
 
 def resample_members(da, n_trials, rng, n_samples=None, replace=True, member_dim="member"):
     """Draw members for each trial, returning ``da`` with a new ``trial`` dim.
@@ -207,19 +293,7 @@ def quantile_shift(experiment, reference, quantiles=SHIFT_QUANTILES, n_boot=1000
     })
 
 
-# ---------------------------------------------------------------------------
-# The hist-nat bootstrap of the width and of the mean
-# ---------------------------------------------------------------------------
-# A trial's Q-range pools some members' values. Instead of gathering and sorting
-# those values for every trial, each grid point's pool is sorted once, and each
-# trial reads its quantiles off it by walking in from the nearer end and counting
-# only its own members' values: a few dozen steps for Q05 and Q95 instead of a sort.
-#
-# Example: a trial of 10 members x 21 years has 210 values, so np.quantile puts
-# Q05 at position 209 * 0.05 = 10.45, between the trial's 11th and 12th smallest
-# values. Walking up the sorted pool and counting only the trial's values, the
-# walk stops at the 12th. Q95, at 198.55, is the 11th and 12th largest, so that
-# walk starts from the top. Notebook calc_02a (section *Quantiles, Width and Tails*) goes through it on one trial.
+
 
 @njit
 def _sorted_pool(block, values, members, counts):
@@ -342,8 +416,8 @@ def bootstrap_draws(n_hist_nat_members, n_members, n_trials, seed):
     [False, True, False, False, True]: every pair as likely as any other, and
     no member twice. Notebook calc_02a (section *Quantiles, Width and Tails*) shows trial 0's members.
     """
-    if n_members > n_hist_nat_members:
-        raise ValueError("n_members cannot exceed the hist-nat members available.")
+    # if n_members > n_hist_nat_members:
+    #     raise ValueError("n_members cannot exceed the hist-nat members available.")
 
     rng = np.random.default_rng(seed)
     #(c): The n_members smallest of one uniform draw per member: n_members different members, every set as likely

@@ -31,6 +31,9 @@ GROUP = "interp"
 
 #(t): Length in years of every window: the rolling quantiles and noise, and the final period compared with hist-nat
 WINDOW = 21
+Q_LOW, Q_HIGH = 0.05, 0.95
+QRANGE_QUANTILES = (Q_LOW, Q_HIGH)
+TAIL_QUANTILES = (Q_LOW, 0.50, Q_HIGH)
 
 #(t): Index of the last year whose centred WINDOW-year window is complete: the centre of the final WINDOW years
 LAST_FULL_YEAR = -(WINDOW // 2 + 1)
