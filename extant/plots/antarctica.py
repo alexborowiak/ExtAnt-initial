@@ -225,21 +225,21 @@ def style_antarctic_ax(ax, add_lat_lon:bool=False):
     coastlines = ax.coastlines(linewidth=0.6)
     coastlines.set_in_layout(False)
 
-    # Gridlines
-    gridlines = ax.gridlines(
-        crs=ccrs.PlateCarree(),
-        draw_labels=add_lat_lon,
-        color='0.65',
-        alpha=0.5,
-        linewidth=0.5,
-        linestyle='-',
-        xlocs=np.arange(-180, 180, 30),
-        ylocs=np.arange(-80, -49, 10),
-    )
-
-    gridlines.n_steps = 180
-
     if add_lat_lon:
+    # Gridlines
+        gridlines = ax.gridlines(
+            crs=ccrs.PlateCarree(),
+            draw_labels=add_lat_lon,
+            color='0.65',
+            alpha=0.5,
+            linewidth=0.5,
+            linestyle='-',
+            xlocs=np.arange(-180, 180, 30),
+            ylocs=np.arange(-80, -49, 10),
+        )
+    
+        gridlines.n_steps = 180
+
         gridlines.top_labels = True
         gridlines.bottom_labels = True
         gridlines.left_labels = True
@@ -251,7 +251,7 @@ def style_antarctic_ax(ax, add_lat_lon:bool=False):
         gridlines.xpadding = 5
         gridlines.ypadding = 5
 
-    gridlines.set_in_layout(False)
+        gridlines.set_in_layout(False)
 
 
 # ---------------------------------------------------------------------------

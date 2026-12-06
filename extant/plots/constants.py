@@ -60,7 +60,7 @@ ERA5_COLOR = "#111111"
 OUTSIDE_COLOR = "#eb6834"
 
 #(t): Each observation product's colour, by its name in the obs tree: ERA5 black, Berkeley brown
-OBS_COLORS = {"era5": ERA5_COLOR, "berkely": "#a6611a"}
+OBS_COLORS = {"era5": ERA5_COLOR, "berkely": "#a6611a", 'jra55':'magenta'}
 
 #(t): The shading of the years ERA5 covers, behind a figure of the whole period
 ERA5_YEARS_COLOR = "#dbe9f6"

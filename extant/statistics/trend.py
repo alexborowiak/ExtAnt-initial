@@ -214,6 +214,8 @@ def mk_S(y, i, j):
     return np.nansum(np.sign(y[..., j] - y[..., i]), axis=-1)
 
 def grid_mk(da, dim='time', alpha=0.05, min_n=10):
+
+    if isinstance(da, xr.Dataset): da = da.to_array()
     n = da.sizes[dim]
     i, j = np.triu_indices(n, k=1)
 
