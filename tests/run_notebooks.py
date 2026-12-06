@@ -13,8 +13,9 @@ by a temporary scratch folder, and this repository's figures folder
 (``Path('../figures')``) by a temporary figures folder. So the plot_ and
 fingerprinting_02 notebooks read what the calc_ and fingerprinting_01 ones saved,
 just as they do on JASMIN. The notebooks run in the order of their names, which
-is that order: calc_01 to calc_04, ensemble_size, fingerprinting_01 and _02, then
-plot_01a to plot_06. Cells run in order in one namespace per notebook, as in
+is that order: calc_01 to calc_04b, ensemble_size, fingerprinting_01 and _02, then
+plot_01a to plot_06; plot_sea_ice_temp_comparison saves the sea ice plot_02,
+plot_03a, plot_03b and plot_05 read, so it runs before them. Cells run in order in one namespace per notebook, as in
 Jupyter, from the notebooks folder; a failing cell is reported and the run
 carries on. Resampling cells use at most ``--trials`` trials (default 500), and
 figures are drawn and closed. The whole run takes a few minutes.
@@ -51,7 +52,7 @@ JASMIN = "(JASMIN)"
 #(t): The sections that need JASMIN, by notebook (headings no longer say so): the cluster, the raw data and the
 #(t): full-data opening sections, calc_01's conversion, test sample and SAM index, calc_03's stations (their files are on
 #(t): JASMIN only) and what is worked out from them, and the year-to-year correlation (which needs the full seasonal
-#(t): temperature) where it is made (calc_04) and drawn (plot_02, plot_03c)
+#(t): temperature), worked out and drawn in plot_02 and plot_03c
 JASMIN_SECTIONS = {
     "calc_01_process_data": {"Dask Cluster", "LESFMIP Files to Monthly Stores",
                              "Regridding Target (LESFMIP target grid)", "ERA5 Hourly Files to Monthly Means",
@@ -64,8 +65,10 @@ JASMIN_SECTIONS = {
     "calc_03a_era5_moment_test": {"Full data"},
     "calc_03b_era5_rank_histograms": {"Full data"},
     "calc_03c_observed_change": {"Dask Cluster", "Full data"},
-    "calc_04_sea_ice": {"Dask cluster", "Daily values to monthly means", "What is on CEDA", "Example processing",
-                        "Processing full data and saving", "Opening Data", "Year-to-year correlation"},
+    "calc_04a_sea_ice_processing": {"Dask cluster", "Daily values to monthly means", "What is on CEDA",
+                                    "Example processing", "Processing full data and saving"},
+    "calc_04b_sea_ice_analysis": {"Dask cluster", "Full data"},
+    "plot_sea_ice_temp_comparison": {"Full data"},
     "fingerprinting_01_calculations": {"Full data"},
     "fingerprinting_02_figures": {"Full data"},
     "plot_01a_era5_distributions_and_plumes": {"Full data"},
@@ -80,9 +83,6 @@ JASMIN_SECTIONS = {
     "plot_05_paper": {"Full data"},
     "plot_06_figure_candidates": {"Full data"},
 }
-
-#(t): A section inside one of those that runs on the sample too: calc_04's look at what was opened, either way
-SAMPLE_TOO = {"What was opened"}
 
 #(t): Notebooks that need JASMIN throughout: ensemble_size opens the full seasonal store from its first cells, with no
 #(t): sample section
@@ -104,7 +104,7 @@ TRIAL_CAPS = {"n_trials=10_000": "n_trials={}", "N_PERMUTATIONS = 5000": "N_PERM
 
 
 def stand_in_modules():
-    """Empty modules for the JASMIN-only imports that are not installed here, and ipywidgets' sliders (calc_04)."""
+    """Empty modules for the JASMIN-only imports that are not installed here, and ipywidgets' sliders (calc_04b)."""
     missing = [name for name in ("nc_time_axis", "zarr", "distributed", "dask_gateway")
                if importlib.util.find_spec(name) is None]
     for name in missing:
@@ -151,13 +151,11 @@ def needs_jasmin(name, headings):
     """Whether a cell needs JASMIN: one of its headings says (JASMIN), or is one of ``JASMIN_SECTIONS[name]``.
 
     Args:
-        name (str): The notebook's name, e.g. 'calc_04_sea_ice'.
+        name (str): The notebook's name, e.g. 'calc_04b_sea_ice_analysis'.
         headings (list[str]): The headings the cell sits under, outermost first.
 
-    Example: under calc_04's "Opening Data", a cell in "ERA5" needs JASMIN, one in "What was opened" does not.
+    Example: in calc_04b's "Opening Data", a cell in "Full data" needs JASMIN, one in "Sample data" does not.
     """
-    if headings and headings[-1] in SAMPLE_TOO:
-        return False
     sections = JASMIN_SECTIONS.get(name, set())
     return any(JASMIN in heading or heading in sections for heading in headings)
 
@@ -229,8 +227,12 @@ def main():
     if args.notebooks:
         notebooks = [p.resolve() for p in args.notebooks]
     else:
-        #(c): In the order of their names: every calc_ notebook before the plot_ ones that read what it saved
-        notebooks = sorted(NOTEBOOKS.glob("*.ipynb"))
+        #(c): In the order of their names: every calc_ notebook before the plot_ ones that read what it saved, and
+        #(c): plot_sea_ice_temp_comparison (it saves the sea ice plot_02, plot_03a, plot_03b and plot_05 read) before
+        #(c): them too
+        comparison = "plot_sea_ice_temp_comparison"
+        notebooks = sorted(NOTEBOOKS.glob("*.ipynb"),
+                           key=lambda path: (path.stem.startswith("plot_") and path.stem != comparison, path.name))
     #(c): The notebooks put '..' on the path, relative to the notebooks folder
     os.chdir(NOTEBOOKS)
     failures = []

@@ -80,6 +80,34 @@ SLIDES = Style(
 )
 
 
+#(t): A talk figure's dark look: matplotlib's dark_background (white text, lines and spines) on a transparent figure,
+#(t): on screen and when saved
+DARK_TALK_STYLE = ['dark_background',
+                   {"figure.facecolor": "none", "axes.facecolor": "none", "savefig.facecolor": "none"}]
+
+
+def talk_theme(dark):
+    """For talk figures: one switch between the dark look (``DARK_TALK_STYLE``) and the light one (nothing changed).
+
+    Enter it after any ``plt.rc_context`` of sizes (``SLIDES.rc``), as that sets the light colours again.
+
+    Args:
+        dark (bool): The notebook's ``DARK_THEME`` setting: True for a dark slide, False for the light look.
+
+    Example, every figure drawn like this turns light when the notebook's Setup says ``DARK_THEME = False``::
+
+        with plt.rc_context(styles.SLIDES.rc), styles.talk_theme(DARK_THEME):
+            fig, ax = plt.subplots()
+    """
+    if dark:
+        style = DARK_TALK_STYLE
+    else:
+        style = {}
+
+    theme = plt.style.context(style)
+    return theme
+
+
 #(t): Print sizes, in inches: the width of a two-column page (183 mm) and of one column (89 mm), and the most a
 #(t): figure can be tall with room left for its caption (229 mm)
 PAGE_WIDTH = 7.2

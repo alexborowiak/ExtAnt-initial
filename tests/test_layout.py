@@ -70,10 +70,16 @@ def _in_two_notebooks(written):
     return {text: sorted(names) for text, names in places.items() if len(names) > 1}
 
 
+#(t): Switches each notebook sets for itself, on purpose: the talk figures' look (DARK_THEME)
+SWITCHES = {"DARK_THEME"}
+
+
 def test_no_setting_is_written_in_two_notebooks():
     """``SN_THRESHOLDS = [0.5, 1, 2]`` in two notebooks is one setting in two places: it belongs in config or a module."""
     def setting(node):
         if isinstance(node, ast.Assign) and isinstance(node.targets[0], ast.Name) and node.targets[0].id.isupper():
+            if node.targets[0].id in SWITCHES:
+                return None
             try:
                 ast.literal_eval(node.value)
             except ValueError:

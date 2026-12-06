@@ -8,7 +8,7 @@ from pathlib import Path
 #(t): JASMIN's scratch: notebook calc_01's seasonal means (seasonal/) and every notebook's results (results/)
 SCRATCH_DIR = Path('/work/scratch-pw4/aborow/ExtAnt')
 
-#(t): The monthly LESFMIP stores notebook calc_01 makes (section *LESFMIP Files to Monthly Stores*); calc_04 reads the sea-ice ones
+#(t): The monthly LESFMIP stores notebook calc_01 makes (section *LESFMIP Files to Monthly Stores*); calc_04a makes the sea-ice ones and calc_04b reads them
 MONTHLY_DIR = Path('/work/scratch-pw4/aborow/LESFMIP/monthly_v2')
 
 #(t): The raw files: LESFMIP on the common 2.5° grid, ERA5's hourly fields, the SAM index, and CMIP6's sea ice on CEDA

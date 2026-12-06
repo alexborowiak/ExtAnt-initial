@@ -1,6 +1,7 @@
 """The sea ice's shared numbers, and the close-ups of how a field goes onto the 2.5° grid.
 
-The regridding, the extent, the edge and the zones are worked out in notebook calc_04, with checks beside each step.
+The regridding, the extent, the edge and the zones are worked out in notebooks calc_04a, calc_04b and
+plot_sea_ice_temp_comparison, with checks beside each step.
 """
 
 import matplotlib

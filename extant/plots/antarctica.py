@@ -25,7 +25,7 @@ Sections
 2. One map's style: the round edge, coastlines and gridlines
 3. Fields: ``plot_heatmap_of_antarctica`` (one map), ``heatmaps_of_antarctica`` (a grid, and its colour bar),
    ``bivariate_key`` (a grid of classes instead of a colour bar)
-4. The ice edge: ``ice_edge`` (one map), ``ice_edges`` (a grid)
+4. The ice edge: ``ice_edge`` (one map), ``ice_edges`` (a grid), ``period_ice_edges`` (a grid, one line per period)
 5. Over a field: ``not_significant_dots``, ``hatching`` and ``contour_lines`` (one map), and each ``..._grid``
 6. Labels: ``label_rows``, ``label_columns``, ``tag_panels``
 """
@@ -464,6 +464,30 @@ def ice_edges(siconc_da, row_dim, col_dim, axes=None, color='k', linestyle='soli
         for j, col_value in enumerate(col_values):
             selection = {dim: value for dim, value in ((row_dim, row_value), (col_dim, col_value)) if dim is not None}
             ice_edge(siconc_da.sel(selection), axes[i, j], color=color, linestyle=linestyle, linewidth=linewidth)
+
+
+#(t): The line of each period's ice edge (notebook calc_04b's climatology.zarr): the first years dotted, the middle
+#(t): dashed, the final solid
+PERIOD_EDGE_STYLES = {'first': dict(linestyle='dotted'), 'middle': dict(linestyle='dashed'),
+                      'final': dict(linestyle='solid')}
+
+
+def period_ice_edges(siconc_da, row_dim, col_dim, axes=None, color='k', linewidth=1.2):
+    """For seeing how the sea ice changed under a map: ``ice_edges`` of each period of ``siconc_da``, each in its
+    ``PERIOD_EDGE_STYLES`` line.
+
+    Args:
+        siconc_da (xr.DataArray): Concentration (%) on (period, row_dim, col_dim, lat, lon), e.g. one experiment's
+            first, middle and final 21 years (notebook calc_04b's climatology.zarr).
+        row_dim, col_dim, axes, color, linewidth: As ``ice_edges``'.
+
+    Example, CanESM5's historical edges over its three periods on every model's change map::
+
+        period_ice_edges(ice_da.sel(model='CanESM5', experiment='historical'), None, 'season', axes=axes)
+    """
+    for period in siconc_da['period'].values:
+        ice_edges(siconc_da.sel(period=period), row_dim, col_dim, axes=axes, color=color, linewidth=linewidth,
+                  **PERIOD_EDGE_STYLES[period])
 
 
 # ---------------------------------------------------------------------------

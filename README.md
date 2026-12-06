@@ -16,11 +16,12 @@ notebooks/
     calc_03a_era5_moment_test.ipynb          are the models consistent with ERA5? the climatologies, then each statistic (four moments, trend, width, tails) of every member and ERA5 at every grid point, saved as values
     calc_03b_era5_rank_histograms.ipynb      ... the rank histograms, the paper's grid-point evaluation, and every test in one table, saved
     calc_03c_observed_change.ipynb           is the observed change detectable, and which forcings is it consistent with? saved
-    calc_04_sea_ice.ipynb                    the sea ice from CEDA onto the 2.5° grid, extent and edge, against ERA5, with the temperature changes
+    calc_04a_sea_ice_processing.ipynb        the sea ice from CEDA and ERA5 onto the 2.5° grid, saved as monthly stores
+    calc_04b_sea_ice_analysis.ipynb          ... its seasonal means, extent and edge, and the models against ERA5, saved
     plot_01a_era5_distributions_and_plumes.ipynb   the figures of calc_03a, from the saved results: the bias maps (the distributions and plumes at the point are drawn in calc_03a)
     plot_01b_era5_point_tests.ipynb          ... the moment test, rank histograms and scorecard at the point (the step-by-step and toy-ensemble demonstrations are in calc_03b)
     plot_01c_era5_maps.ipynb                 ... the moment test maps with the field test, and the spatial evaluation
-    plot_02_sea_ice.ipynb                    the figures of calc_04, from the saved results
+    plot_02_sea_ice.ipynb                    the figures of calc_04b and plot_sea_ice_temp_comparison, from the saved results, and the year-to-year correlation of sea ice and temperature
     plot_03a_mean_and_signal_to_noise.ipynb  the forced response figures, from calc_02a to calc_02c's results (four for every result, from what goes in to how many models agree): the mean change and S/N
     plot_03b_quantiles_and_width.ipynb       ... the quantile response, and the change in width and which tail
     plot_03c_distribution_additivity_sea_ice.ipynb ... where the mean and the width changed together, additivity and the sea ice
@@ -28,6 +29,7 @@ notebooks/
     plot_04_slides.ipynb                     figures for talks, including how the forced-response figures are made
     plot_05_paper.ipynb                      the paper's main and supplementary figures, in print style (PDF and PNG)
     plot_06_figure_candidates.ipynb          the candidate figures of the planning notes (A, B, C, E, F), the supplement (S) and the candidate layout left (L3)
+    plot_sea_ice_temp_comparison.ipynb       the change in sea ice against the temperature changes: the zones, and the means over them and over hist-nat's ice, saved for the other plot_ notebooks
     fingerprinting_01_calculations.ipynb     are the observed regional seasonal trends explained by the forcings, and is each forcing's size right? every step, saved
     fingerprinting_02_figures.ipynb          ... its figures, from the saved results
     ensemble_size.ipynb                      how many members are needed (after Milinski et al.)
@@ -80,7 +82,7 @@ So nothing in `utils/` or `statistics/` imports `config` or an analysis module (
 | the forced change put side by side: one summary, classes, tails, additivity | `response_change` (`rc`) |
 | probability ratios: hist-nat's chances, the thresholds, and how often members go beyond them | `probability_ratio` (`pr`) |
 | SAM: opening the index, its phases | `sam` |
-| sea ice: the zones' names, its tests' labels, the Earth's radius and a polar cap's area (calc_04 does the rest, step by step) | `sea_ice` |
+| sea ice: the zones' names, its tests' labels, the Earth's radius, a grid cell's area and a polar cap's area (calc_04a, calc_04b and plot_sea_ice_temp_comparison do the rest, step by step) | `sea_ice` |
 | the ERA5 tests (Suarez-Gutierrez et al., 2021): treatments, where ERA5 falls, the field test, rank histograms, the spatial evaluation and its classes | `obs_evaluation` (`ev`) |
 | record curves | `observed_change` (`oc`) |
 | optimal fingerprinting: regions, signal sets, the final fit, vectors, fingerprints, noise, fits, residual test | `fingerprinting` (`fp`) |
@@ -103,17 +105,18 @@ Every figure is made the same way: its axes first, then each layer drawn on them
 
 ## Running it
 
-Everything is in this repository: the `extant` package (moved here from the separate extant-functions repository on 7 October 2026; the figures' vocabulary, once `plotting_modules`, is in `extant/plots` since 16 November). Run the notebooks from the `notebooks` folder, in the order of their names: the `calc_` notebooks work everything out and save it, and the `plot_` notebooks draw the figures from what they saved. calc_01 builds the seasonal means; calc_02a to calc_02c, calc_03a to calc_03c and calc_04 use those (calc_02b also reads calc_02a's results, calc_02c both of theirs, calc_03b calc_03a's, and calc_04 calc_02a's and calc_02b's); plot_01a to plot_01c draw calc_03a and calc_03b (calc_03c draws its own figures), plot_02 calc_04, plot_03a to plot_03d and plot_04 calc_02a to calc_02c (plot_01c and plot_03a to plot_03c with calc_04's sea ice), and plot_05 and plot_06 everything. The optimal fingerprinting is a pair of its own (fingerprinting_01 works it out from calc_01's seasonal means, fingerprinting_02 draws it), and ensemble_size works out and draws in one notebook. Each notebook opens the data in either a *Sample data* section or a *Full data* section (on JASMIN); run whichever one you want. Every folder on JASMIN is in `src/paths.py`, and each notebook's Settings shows the ones it uses (`SCRATCH_DIR = paths.SCRATCH_DIR`): everything is read from and written to JASMIN's scratch (`SCRATCH_DIR`, `/work/scratch-pw4/aborow/ExtAnt`), and the results of a run go to `SCRATCH_DIR/results/<variable>/<sample or full>`. After moving a folder, change it once in `src/paths.py`.
+Everything is in this repository: the `extant` package (moved here from the separate extant-functions repository on 7 October 2026; the figures' vocabulary, once `plotting_modules`, is in `extant/plots` since 16 November). Run the notebooks from the `notebooks` folder, in the order of their names: the `calc_` notebooks work everything out and save it, and the `plot_` notebooks draw the figures from what they saved. calc_01 builds the seasonal means; calc_02a to calc_02c and calc_03a to calc_03c use those (calc_02b also reads calc_02a's results, calc_02c both of theirs, calc_03b calc_03a's); calc_04a puts the sea ice on the 2.5° grid and calc_04b works it out from there; plot_sea_ice_temp_comparison compares it with calc_02a's and calc_02b's results and saves what it finds, so it runs before the other plot_ notebooks; plot_01a to plot_01c draw calc_03a and calc_03b (calc_03c draws its own figures), plot_02 calc_04b and plot_sea_ice_temp_comparison, plot_03a to plot_03d and plot_04 calc_02a to calc_02c (plot_01c and plot_03a to plot_03c with calc_04b's and plot_sea_ice_temp_comparison's sea ice), and plot_05 and plot_06 everything. The optimal fingerprinting is a pair of its own (fingerprinting_01 works it out from calc_01's seasonal means, fingerprinting_02 draws it), and ensemble_size works out and draws in one notebook. Each notebook opens the data in either a *Sample data* section or a *Full data* section (on JASMIN); run whichever one you want. Every folder on JASMIN is in `src/paths.py`, and each notebook's Settings shows the ones it uses (`SCRATCH_DIR = paths.SCRATCH_DIR`): everything is read from and written to JASMIN's scratch (`SCRATCH_DIR`, `/work/scratch-pw4/aborow/ExtAnt`), and the results of a run go to `SCRATCH_DIR/results/<variable>/<sample or full>`. After moving a folder, change it once in `src/paths.py`.
 
 **Where the data go.** Dask writes zarr stores from many workers at once, and the group workspaces do not support parallel writes. So everything is written to scratch (`SCRATCH_DIR` in `src/paths.py`; the monthly LESFMIP stores to `MONTHLY_DIR`) and read back from there. A store moved by hand to the group workspace keeps the same layout; point `SCRATCH_DIR` there in `src/paths.py`:
 
 ```
 monthly/era5_<variable>.zarr
+monthly/sample/                                        the sea-ice sample's monthly stores (notebook calc_04a)
 seasonal/lesfmip_<variable>.zarr
 seasonal/era5_<variable>.zarr
 seasonal/lesfmip_sam.zarr                              the SAM index (notebook calc_01, section *SAM Index*)
 results/<variable>/<full|sample>/<name>.zarr
-results/siconc/<full|sample>/extent.zarr, climatology.zarr, ...     the sea ice (notebook calc_04)
+results/siconc/<full|sample>/extent.zarr, climatology.zarr, ...     the sea ice (notebooks calc_04b and plot_sea_ice_temp_comparison)
 ```
 
 The notebook test runner (`tests/run_notebooks.py`) points `SCRATCH_DIR` and the figures folder at a temporary folder, so a test run writes nothing on JASMIN or into the repository.
@@ -126,7 +129,7 @@ The notebook test runner (`tests/run_notebooks.py`) points `SCRATCH_DIR` and the
 
 **Another variable.** Set `VARIABLE` at the top of each notebook. The variable needs an entry in `config.VARIABLES`, which says how to convert its units; `pr` and `sfcWind` are there but have not been run yet. Two things are not done for them yet. There is no ERA5 recipe: precipitation is a forecast accumulation, and wind speed has to be built from its u and v components. And some figure labels in `extant/plots` still talk about warming and cold or warm tails.
 
-**Sea ice.** The sea ice is not in the LEADER-EPESC folders but in CEDA's copy of the CMIP6 archive (calc_04's `CEDA_DIRS`: DAMIP for the single forcings, CMIP for historical), each model on its own ocean grid, with far fewer members than the temperature. Notebook calc_04 puts it on the 2.5° grid (each cell the area-weighted mean of the points in it, and its ocean area, so the extent counts only the ocean of coastal cells), saves it as monthly stores next to the temperature's, checks it against ERA5's sea-ice cover, and compares the change in sea ice with the mean and width changes. Its `extent` and `climatology` give the sea-ice edge on the maps of notebooks plot_01c, plot_03a–plot_03c and plot_05 (hist-nat's dashed, the experiment's solid), as Bracegirdle et al. (2024, *npj Clim. Atmos. Sci.* 7, 276) mark it. `scripts/sea_ice_sample.py` lists what CEDA has and makes the sample. Without the sea ice, run *Without sea ice* in the notebooks that have it and the figures leave the edge out; only plot_01c's maps and a few of plot_03a's and plot_03b's always draw it.
+**Sea ice.** The sea ice is not in the LEADER-EPESC folders but in CEDA's copy of the CMIP6 archive (calc_04a's `CEDA_DIRS`: DAMIP for the single forcings, CMIP for historical), each model on its own ocean grid, with far fewer members than the temperature. Notebook calc_04a puts it on the 2.5° grid (each cell the area-weighted mean of the points in it, and its ocean area, so the extent counts only the ocean of coastal cells) and saves it as monthly stores next to the temperature's; calc_04b checks it against ERA5's sea-ice cover, and plot_sea_ice_temp_comparison compares the change in sea ice with the mean and width changes. calc_04b's `extent` and `climatology` give the sea-ice edge on the maps of notebooks plot_01c, plot_03a–plot_03c and plot_05 (hist-nat's dashed, the experiment's solid), as Bracegirdle et al. (2024, *npj Clim. Atmos. Sci.* 7, 276) mark it. `scripts/sea_ice_sample.py` lists what CEDA has and makes the sample. Without the sea ice, run *Without sea ice* in the notebooks that have it and the figures leave the edge out; only plot_01c's maps and a few of plot_03a's and plot_03b's always draw it.
 
 ## Tests
 

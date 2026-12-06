@@ -10,7 +10,7 @@ import matplotlib.pyplot as plt
 from matplotlib.patches import Patch
 
 from .. import config, obs_evaluation as ev, sam, sea_ice
-from . import charts, colour_scales, constants
+from . import antarctica, charts, colour_scales, constants
 
 # --------------------------------------------------------------------------
 # Legend entries of the maps
@@ -30,6 +30,15 @@ not_robust_handle = plt.Line2D([], [], color='k', marker='.', linestyle='none',
 #(t): The two ice edges: hist-nat's dashed, the experiment's solid
 hist_nat_edge_handle = plt.Line2D([], [], color='k', linestyle='dashed', label="Hist-nat ice edge")
 experiment_edge_handle = plt.Line2D([], [], color='k', label="Protocal ice edge")
+
+#(t): The ice edges of an experiment's first, middle and final config.WINDOW years (antarctica.period_ice_edges)
+first_years_edge_handle = plt.Line2D([], [], color='k', **antarctica.PERIOD_EDGE_STYLES['first'],
+                                     label=f'Ice edge, first {config.WINDOW} years')
+middle_years_edge_handle = plt.Line2D([], [], color='k', **antarctica.PERIOD_EDGE_STYLES['middle'],
+                                      label=f'Ice edge, middle {config.WINDOW} years')
+final_years_edge_handle = plt.Line2D([], [], color='k', **antarctica.PERIOD_EDGE_STYLES['final'],
+                                     label=f'Ice edge, final {config.WINDOW} years')
+period_edge_handles = [first_years_edge_handle, middle_years_edge_handle, final_years_edge_handle]
 
 #(t): ERA5's ice edge: black, as ERA5 is in every figure, and dotted (its line plots have dots), apart from the models'
 #(t): solid edges; and the two edges' legend entries
@@ -70,7 +79,7 @@ era5_years_handle = Patch(color=constants.ERA5_YEARS_COLOR, label=f'ERA5 years (
 # Scales and labels
 # --------------------------------------------------------------------------
 
-#(t): The sea-ice zones (notebook calc_04, section *Sea Ice and Temperature Change*): one colour each, in the order of their numbers (sea_ice.ZONES)
+#(t): The sea-ice zones (notebook plot_sea_ice_temp_comparison, section *Sea Ice and Temperature Change*): one colour each, in the order of their numbers (sea_ice.ZONES)
 zone_scale = colour_scales.class_scale(sea_ice.ZONES, ['#f4f3ef', '#2c7fb8', '#e6550d', '#31a354', '#bdbdbd'],
                                        'Zone', wrap=8)
 

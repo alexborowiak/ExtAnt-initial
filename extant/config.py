@@ -16,7 +16,7 @@ import numpy as np
 MAIN_EXPERIMENTS = ["hist-nat", "hist-aer", "hist-totalO3", "hist-GHG", "historical"]
 
 #(t): Every model with LESFMIP data is analysed except these, e.g. a model whose sea ice is too far from ERA5's (notebook
-#(t): calc_04). The analysis notebooks drop them as they open the data; calc_01 and calc_04 still process every model
+#(t): calc_04b). The analysis notebooks drop them as they open the data; calc_01 and calc_04a still process every model
 EXCLUDED_MODELS = []
 
 #(t): The experiments compared with hist-nat, in the order of every figure
@@ -136,9 +136,9 @@ class Variable:
 #(c): pr and sfcWind follow the CMIP conventions (kg m-2 s-1 and m s-1) but have not been run yet. ERA5
 #(c): precipitation is a forecast accumulation (fc_sfc, not an_sfc) and wind speed has to be built from 10u
 #(c): and 10v, so neither has an ERA5 recipe in convert.py yet.
-#(c): siconc (sea-ice concentration, %) is not in the LEADER-EPESC folders: notebook calc_04 takes it from CEDA's copy of
-#(c): CMIP6 (calc_04's ``CEDA_DIRS``, table SImon), each model on its own grid, and puts it on the 2.5° grid. ERA5's
-#(c): sea-ice cover (code ci) is a fraction from 0 to 1; notebook calc_04 stores it in % like the models.
+#(c): siconc (sea-ice concentration, %) is not in the LEADER-EPESC folders: notebook calc_04a takes it from CEDA's copy of
+#(c): CMIP6 (calc_04a's ``CEDA_DIRS``, table SImon), each model on its own grid, and puts it on the 2.5° grid. ERA5's
+#(c): sea-ice cover (code ci) is a fraction from 0 to 1; notebook calc_04a stores it in % like the models.
 #(c): sam is the Southern Annular Mode index, already standardised, from ``paths.SAM_RAW_DIR`` rather than the
 #(c): LESFMIP files (``sam.open_index``); it sorts the seasons into SAM phases (notebook calc_02a, *SAM Phases*).
 VARIABLES = {
