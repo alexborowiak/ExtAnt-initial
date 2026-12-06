@@ -70,8 +70,9 @@ def _in_two_notebooks(written):
     return {text: sorted(names) for text, names in places.items() if len(names) > 1}
 
 
-#(t): Switches each notebook sets for itself, on purpose: the talk figures' look (DARK_THEME)
-SWITCHES = {"DARK_THEME"}
+#(t): Switches each notebook sets for itself, on purpose: the talk figures' look (DARK_THEME), and whether its Sample
+#(t): data cell runs (USE_SAMPLE_DATA)
+SWITCHES = {"DARK_THEME", "USE_SAMPLE_DATA"}
 
 
 def test_no_setting_is_written_in_two_notebooks():

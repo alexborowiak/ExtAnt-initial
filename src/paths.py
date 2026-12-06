@@ -1,11 +1,12 @@
 """Where the data are on JASMIN. Every notebook takes its folders from here, so moving a folder is one change.
 
-The notebook test runner (tests/run_notebooks.py) points SCRATCH_DIR at a temporary folder.
+The notebook test runner (tests/run_notebooks.py) points SCRATCH_DIR and EXTANT_DIR at temporary folders.
 """
 
 from pathlib import Path
 
-#(t): JASMIN's scratch: notebook calc_01's seasonal means (seasonal/) and every notebook's results (results/)
+#(t): JASMIN's scratch: notebook calc_01's seasonal means (seasonal/), and where every notebook makes its results
+#(t): (results/) before moving them to EXTANT_DIR
 SCRATCH_DIR = Path('/work/scratch-pw4/aborow/ExtAnt')
 
 #(t): The monthly LESFMIP stores notebook calc_01 makes (section *LESFMIP Files to Monthly Stores*); calc_04a makes the sea-ice ones and calc_04b reads them
@@ -27,3 +28,8 @@ RECON_PATH = Path('/gws/ssde/j25a/extant/users/aborow/recon_t2m_1958-2025_ano.fi
 BERKLEY_PATH = Path('/gws/ssde/j25a/esmeval/obsdata-v2/Tier2/BerkeleyEarth/OBS_BerkeleyEarth_reanaly_2020_Amon_tas_185001-201912.nc')
 
 EXTANT_PATH = Path('/gws/ssde/j25a/extant/users/aborow')
+
+#(t): Where the results are kept and opened from (results/, the same folders as on scratch), as scratch is cleared:
+#(t): each calc_ notebook makes a result on scratch, then moves it here (notebook 00_move_results_to_extant moved
+#(t): the ones made before)
+EXTANT_DIR = EXTANT_PATH / 'ExtAnt'

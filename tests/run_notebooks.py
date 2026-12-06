@@ -7,9 +7,11 @@ full-data opening sections) are skipped: those named in ``JASMIN_SECTIONS``, by
 notebook, and any whose heading still says (JASMIN). So the notebooks run on the
 sample in tests/data instead; ensemble_size, which has no sample section, is
 skipped whole (``JASMIN_NOTEBOOKS``). IPython magics, shell lines and help lines
-(``pr.thresholds?``) are dropped. Everything the notebooks save goes to a
+(``pr.thresholds?``) are dropped, and ``USE_SAMPLE_DATA = False`` becomes True, so
+each notebook opens its sample. Everything the notebooks save goes to a
 temporary folder: the scratch folder they write out as a plain path is replaced
-by a temporary scratch folder, and this repository's figures folder
+by a temporary scratch folder, ``src.paths``' SCRATCH_DIR and EXTANT_DIR (where
+the results are moved) by temporary ones, and this repository's figures folder
 (``Path('../figures')``) by a temporary figures folder. So the plot_ and
 fingerprinting_02 notebooks read what the calc_ and fingerprinting_01 ones saved,
 just as they do on JASMIN. The notebooks run in the order of their names, which
@@ -161,11 +163,13 @@ def needs_jasmin(name, headings):
 
 
 def prepare(source, trials):
-    """Drop IPython magics, shell lines and help lines, point the JASMIN scratch folder at EXTANT_SCRATCH, and cap the
-    number of resampling trials."""
+    """Drop IPython magics, shell lines and help lines, open the sample (USE_SAMPLE_DATA), point the JASMIN scratch
+    folder at EXTANT_SCRATCH, and cap the number of resampling trials."""
     lines = [line for line in source.splitlines()
              if not line.lstrip().startswith(("%", "!")) and not HELP_LINE.fullmatch(line)]
     source = "\n".join(lines)
+    #(c): every notebook's switch for its Sample data cell is False, for a Run All on JASMIN; here the sample runs
+    source = source.replace("USE_SAMPLE_DATA = False", "USE_SAMPLE_DATA = True")
     source = source.replace(JASMIN_SCRATCH, f"Path(r'{os.environ['EXTANT_SCRATCH']}')")
     source = source.replace(REPO_FIGURES, f"Path(r'{os.environ['EXTANT_FIGURES']}')")
     if importlib.util.find_spec("IPython") is None:
@@ -213,13 +217,15 @@ def main():
     sys.stdout.reconfigure(encoding="utf-8")
 
     output = Path(tempfile.mkdtemp(prefix="extant_notebooks_"))
-    for variable in ("EXTANT_SCRATCH", "EXTANT_FIGURES"):
+    for variable in ("EXTANT_SCRATCH", "EXTANT_WORKSPACE", "EXTANT_FIGURES"):
         os.environ[variable] = str(output / variable.split("_")[1].lower())
     sys.path[:0] = [str(REPO)]
     stand_in_modules()
-    #(c): The notebooks that take the scratch folder from src.paths get the temporary one too
+    #(c): The notebooks that take the scratch folder from src.paths get the temporary one too, and a temporary extant
+    #(c): workspace, where the calc_ notebooks move their results and every notebook opens them
     import src.paths
     src.paths.SCRATCH_DIR = Path(os.environ["EXTANT_SCRATCH"])
+    src.paths.EXTANT_DIR = Path(os.environ["EXTANT_WORKSPACE"])
     #(c): The hist-nat bootstrap's trials, which the notebooks take from config
     from extant import config
     config.N_TRIALS = min(config.N_TRIALS, args.trials)
