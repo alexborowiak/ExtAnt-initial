@@ -79,7 +79,7 @@ era5_years_handle = Patch(color=constants.ERA5_YEARS_COLOR, label=f'ERA5 years (
 # Scales and labels
 # --------------------------------------------------------------------------
 
-#(t): The sea-ice zones (notebook plot_sea_ice_temp_comparison, section *Sea Ice and Temperature Change*): one colour each, in the order of their numbers (sea_ice.ZONES)
+#(t): The sea-ice zones (sea_ice.zones): one colour each, in the order of their numbers (sea_ice.ZONES)
 zone_scale = colour_scales.class_scale(sea_ice.ZONES, ['#f4f3ef', '#2c7fb8', '#e6550d', '#31a354', '#bdbdbd'],
                                        'Zone', wrap=8)
 

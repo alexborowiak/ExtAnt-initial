@@ -15,9 +15,8 @@ the results are moved) by temporary ones, and this repository's figures folder
 (``Path('../figures')``) by a temporary figures folder. So the plot_ and
 fingerprinting_02 notebooks read what the calc_ and fingerprinting_01 ones saved,
 just as they do on JASMIN. The notebooks run in the order of their names, which
-is that order: calc_01 to calc_04b, ensemble_size, fingerprinting_01 and _02, then
-plot_01a to plot_06; plot_sea_ice_temp_comparison saves the sea ice plot_02,
-plot_03a, plot_03b and plot_05 read, so it runs before them. Cells run in order in one namespace per notebook, as in
+is that order: 00_sea_ice_processing, calc_01 to calc_04b, ensemble_size,
+fingerprinting_01 and _02, then plot_01a to plot_06 and plot_sea_ice_temp_comparison. Cells run in order in one namespace per notebook, as in
 Jupyter, from the notebooks folder; a failing cell is reported and the run
 carries on. Resampling cells use at most ``--trials`` trials (default 500), and
 figures are drawn and closed. The whole run takes a few minutes.
@@ -67,8 +66,8 @@ JASMIN_SECTIONS = {
     "calc_03a_era5_moment_test": {"Full data"},
     "calc_03b_era5_rank_histograms": {"Full data"},
     "calc_03c_observed_change": {"Dask Cluster", "Full data"},
-    "calc_04a_sea_ice_processing": {"Dask cluster", "Daily values to monthly means", "What is on CEDA",
-                                    "Example processing", "Processing full data and saving"},
+    "00_sea_ice_processing": {"Dask cluster", "Daily values to monthly means", "What is on CEDA",
+                              "Example processing", "Processing full data and saving"},
     "calc_04b_sea_ice_analysis": {"Dask cluster", "Full data"},
     "plot_sea_ice_temp_comparison": {"Full data"},
     "fingerprinting_01_calculations": {"Full data"},
@@ -233,12 +232,8 @@ def main():
     if args.notebooks:
         notebooks = [p.resolve() for p in args.notebooks]
     else:
-        #(c): In the order of their names: every calc_ notebook before the plot_ ones that read what it saved, and
-        #(c): plot_sea_ice_temp_comparison (it saves the sea ice plot_02, plot_03a, plot_03b and plot_05 read) before
-        #(c): them too
-        comparison = "plot_sea_ice_temp_comparison"
-        notebooks = sorted(NOTEBOOKS.glob("*.ipynb"),
-                           key=lambda path: (path.stem.startswith("plot_") and path.stem != comparison, path.name))
+        #(c): In the order of their names: every calc_ notebook before the plot_ ones that read what it saved
+        notebooks = sorted(NOTEBOOKS.glob("*.ipynb"), key=lambda path: (path.stem.startswith("plot_"), path.name))
     #(c): The notebooks put '..' on the path, relative to the notebooks folder
     os.chdir(NOTEBOOKS)
     failures = []

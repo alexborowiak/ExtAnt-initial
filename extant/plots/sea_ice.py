@@ -1,7 +1,7 @@
 """Panels of the sea ice: how a field goes onto the 2.5° grid and its edge becomes a latitude, and the edge against
 ERA5's.
 
-Draws what notebooks calc_04a and calc_04b work out. Each function draws one panel, on an axis from a GridSpec (styled by
+Draws what notebooks 00_sea_ice_processing and calc_04b work out. Each function draws one panel, on an axis from a GridSpec (styled by
 ``charts.style_chart_ax``) or a map's (``antarctica.map_axes``); the notebook makes the figure and its axes, then
 draws each panel and labels them, as everywhere (``charts``). On the maps the edge is the 15% contour of the ensemble-mean concentration, solid for the
 experiment and dashed for hist-nat, in ink so that it reads on red and blue alike; ERA5's black too (``charts.ERA5_LINE``), dotted.
@@ -128,7 +128,7 @@ def _draw_cell_lines(ax, on_grid, region):
 def plot_native_points(native, lat, lon, on_grid, region=REGRID_REGION, ax=None):
     """A field on its own grid, close up: one dot per point, coloured by its value, with the 2.5° cells over them.
 
-    The first step of how a field goes onto the 2.5° grid (notebook calc_04a, section *How to Regrid*, Sample plots).
+    The first step of how a field goes onto the 2.5° grid (notebook 00_sea_ice_processing, section *How to Regrid*, Sample plots).
 
     Args:
         native (xr.DataArray): Concentration (%) on the field's own grid, e.g. (j, i); empty over land.
@@ -155,7 +155,7 @@ def plot_grid_cells(native, lat, lon, on_grid, region=REGRID_REGION, ax=None):
     """The 2.5° cells, close up: each coloured by the area-weighted mean of its points, with the points as dots and
     how many of them went into each cell.
 
-    The second step of how a field goes onto the 2.5° grid (notebook calc_04a, section *How to Regrid*, Sample plots).
+    The second step of how a field goes onto the 2.5° grid (notebook 00_sea_ice_processing, section *How to Regrid*, Sample plots).
 
     Args:
         native, lat, lon, on_grid, region: As ``plot_native_points``'.
