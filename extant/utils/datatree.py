@@ -156,8 +156,10 @@ def tree_to_dataset(dt: xr.DataTree, dims: list[str], **concat_kwargs) -> xr.Dat
 
     # unstack returns string labels as object dtype, which .plot() refuses; make them plain str.
     # inferred_type is 'string' only for text labels, so cftime dates and numbers are left alone.
-    return ds.assign_coords({name: ds[name].astype(str) for name in ds.indexes
+    return ds.assign_coords({name: ds[name].astype(object).astype(str) for name in ds.indexes
                              if ds.indexes[name].inferred_type == "string"})
+    # return ds.assign_coords({name: ds[name].astype(str) for name in ds.indexes
+    #                          if ds.indexes[name].inferred_type == "string"})
 
 def streamline_tree(tree):
     """Drop tree levels that have one name and dimensions of size 1.
