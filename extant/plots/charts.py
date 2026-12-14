@@ -214,7 +214,7 @@ ERA5_LINE = dict(color=ERA5_COLOR, linewidth=1.8, marker='o', markersize=3, zord
 #(t): style MODEL_LINESTYLES[k] and width MODEL_LINEWIDTHS[k]: so all of one experiment's models can share a panel and
 #(t): still be told apart, and model k looks the same in every experiment but for the hue. The lightest shade has the
 #(t): thickest line, to stay clear on white. With more than eight models, the styles repeat
-MODEL_MARKERS = ('o', 's', '^', 'D', 'v', 'P', 'X', '*')
+MODEL_MARKERS = ('o', 's', '^', 'D', 'v', 'P', 'X', '*', '+', 'H', '<')
 MODEL_LINESTYLES = ('solid', (0, (6, 2)), (0, (1, 1.5)), (0, (6, 2, 1, 2)), 'solid', (0, (3, 1.5)),
                     (0, (6, 2, 1, 2, 1, 2)), (0, (10, 3)))
 MODEL_LINEWIDTHS = (2.6, 1.4, 2.0, 1.2, 1.0, 1.8, 1.0, 2.2)
