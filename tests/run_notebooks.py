@@ -5,10 +5,11 @@
 The sections that need JASMIN (the cluster, the raw-data conversion, the
 full-data opening sections) are skipped: those named in ``JASMIN_SECTIONS``, by
 notebook, and any whose heading still says (JASMIN). So the notebooks run on the
-sample in tests/data instead; ensemble_size, which has no sample section, is
-skipped whole (``JASMIN_NOTEBOOKS``). IPython magics, shell lines and help lines
-(``pr.thresholds?``) are dropped, and ``USE_SAMPLE_DATA = False`` becomes True, so
-each notebook opens its sample. Everything the notebooks save goes to a
+sample in tests/data instead; ensemble_size and wasserstein_metric, which have no
+sample section, are skipped whole (``JASMIN_NOTEBOOKS``). IPython magics, shell
+lines and help lines (``pr.thresholds?``) are dropped, and
+``USE_SAMPLE_DATA = False`` becomes True, so each notebook opens its sample.
+Everything the notebooks save goes to a
 temporary folder: the scratch folder they write out as a plain path is replaced
 by a temporary scratch folder, ``src.paths``' SCRATCH_DIR and EXTANT_DIR (where
 the results are moved) by temporary ones, and this repository's figures folder
@@ -83,11 +84,13 @@ JASMIN_SECTIONS = {
     "plot_04_slides": {"Full data"},
     "plot_05_paper": {"Full data"},
     "plot_06_figure_candidates": {"Full data"},
+    #(c): its two delete steps are never run here, whatever their switches say; the listing is
+    "00_delete_unneeded_variables": {"Delete the Variables in Neither List", "Delete the Intermediary Variables"},
 }
 
 #(t): Notebooks that need JASMIN throughout: ensemble_size opens the full seasonal store from its first cells, with no
-#(t): sample section
-JASMIN_NOTEBOOKS = {"ensemble_size"}
+#(t): sample section; nor has wasserstein_metric, as the sample's 3×3 grid cells are all in one of its regions
+JASMIN_NOTEBOOKS = {"ensemble_size", "wasserstein_metric"}
 
 #(t): IPython's help on a name, e.g. ``pr.thresholds?`` (or ``??`` for its source): a line of its own
 HELP_LINE = re.compile(r"\s*[\w.]+\?{1,2}\s*")
@@ -106,7 +109,9 @@ TRIAL_CAPS = {"n_trials=10_000": "n_trials={}", "N_PERMUTATIONS = 5000": "N_PERM
 
 def stand_in_modules():
     """Empty modules for the JASMIN-only imports that are not installed here, and ipywidgets' sliders (calc_04b)."""
-    missing = [name for name in ("nc_time_axis", "zarr", "distributed", "dask_gateway")
+    #(c): geopandas reads the IMBIE basins' shapefile (extant.region_shape_files): with the stand-in the module
+    #(c): imports
+    missing = [name for name in ("nc_time_axis", "zarr", "distributed", "dask_gateway", "geopandas")
                if importlib.util.find_spec(name) is None]
     for name in missing:
         module = types.ModuleType(name)
@@ -178,11 +183,22 @@ def prepare(source, trials):
     return source
 
 
+def hide_shapefile():
+    """Without geopandas the IMBIE basins' shapefile can't be read, so here it counts as missing even where there is
+    a copy: a notebook that checks for it before making its regions (plot_06) leaves them out. Done before every
+    notebook, as one that reloads extant.region_shape_files (calc_03c) brings the real path back."""
+    geopandas = sys.modules.get("geopandas")
+    if getattr(geopandas, "__version__", None) == "not installed":
+        from extant import region_shape_files
+        region_shape_files.IMBIE_SHP = str(Path(os.environ["EXTANT_SCRATCH"]) / "shapefiles" / "Basins_IMBIE.shp")
+
+
 def run(path, trials):
     """Run one notebook's cells; return the failures."""
     if path.stem in JASMIN_NOTEBOOKS:
         print("  skipped: needs the data on JASMIN throughout (no sample section)", flush=True)
         return []
+    hide_shapefile()
     notebook = json.loads(path.read_text(encoding="utf-8"))
     namespace = {"__name__": "__main__"}
     failures = []

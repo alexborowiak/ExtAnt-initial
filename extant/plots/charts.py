@@ -49,6 +49,7 @@ Sections
    ``grid_axes`` say which data goes on which panel, for every ``..._grid``
 4. Models and forcings: ``plot_model_dots`` (each model's value in each category, and their median; and its grid)
    and ``plot_scatter_by_forcing`` (one change against another, a point per model and forcing)
+5. A table of counts: ``plot_count_table`` (each cell coloured by its count and written with the count over a value)
 
 Each layer comes as ``plot_<layer>(data, ax=None, ...)``, which styles one panel and draws on it (a new figure if
 ``ax`` is None), and ``<layer>_grid(data, row_dim, col_dim, axes=None, variable=None, ...)``, which draws it on every
@@ -733,3 +734,61 @@ def plot_scatter_by_forcing(x_da, y_da, ax=None):
         r = np.corrcoef(x_da.values[valid_arr], y_da.values[valid_arr])[0, 1]
         ax.text(0.5, 0.02, f'r = {r:.2f}', transform=ax.transAxes, ha='center', va='bottom')
     return ax
+
+
+# ---------------------------------------------------------------------------
+# 5. A table of counts
+# ---------------------------------------------------------------------------
+
+#(t): The colours of a count table's cells, for a count of 0, 1, 2 and 3: white, then a darker red for each one more
+COUNT_COLORS = ('white', '#fcbba1', '#fb6a4a', '#a50f15')
+
+
+def plot_count_table(count_da, value_da, n_max, ax=None, title=None):
+    """A table of cells, each coloured by its count and written with the count over a value: e.g. how many observation
+    products are outside a model's ensemble (the count) over the products' median metric (the value), a row per model
+    and a column per season.
+
+    Args:
+        count_da (xr.DataArray): The counts, 0 to n_max, on (rows, columns).
+        value_da (xr.DataArray): The value written under each count, on the same two dims.
+        n_max (int): The largest count there can be, 3 at most: a count of k gets COUNT_COLORS[k].
+        ax (matplotlib.axes.Axes | None): Where to draw; a new figure with one panel if None.
+        title (str | None): The panel's title, on its left; the title it has is kept if None.
+
+    Returns:
+        matplotlib.image.AxesImage: The cells (``image.axes`` is the axis).
+
+    Example, one panel per region::
+
+        for ax, region in zip(axes[0], n_outside_da['region'].values):
+            plot_count_table(n_outside_da.sel(region=region), median_metric_da.sel(region=region), n_max=3, ax=ax,
+                             title=region)
+    """
+    row_dim, col_dim = count_da.dims
+    n_rows = count_da.sizes[row_dim]
+    n_cols = count_da.sizes[col_dim]
+
+    if ax is None:
+        panel_width = 0.6 * n_cols + 0.5
+        panel_height = 0.35 * n_rows + 0.3
+        ax = one_panel(panel_width=panel_width, panel_height=panel_height)
+
+    count_arr = count_da.values
+    value_arr = value_da.transpose(row_dim, col_dim).values
+
+    #(c): one colour per count: the edges are halfway between the counts
+    cmap = mcolors.ListedColormap(COUNT_COLORS[:n_max + 1])
+    image = ax.imshow(count_arr, cmap=cmap, vmin=-0.5, vmax=n_max + 0.5, aspect='auto')
+
+    for (row, col), count in np.ndenumerate(count_arr):
+        #(c): a cell without a value (a model without that region, say) is left empty
+        if np.isfinite(value_arr[row, col]):
+            ax.text(col, row, f'{int(count)}\n{value_arr[row, col]:.1f}', ha='center', va='center', fontsize=7)
+
+    ax.set_xticks(range(n_cols), count_da[col_dim].values)
+    ax.set_yticks(range(n_rows), count_da[row_dim].values)
+    ax.grid(False)
+    if title is not None:
+        ax.set_title(title, loc='left')
+    return image

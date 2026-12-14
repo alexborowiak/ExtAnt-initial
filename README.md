@@ -9,6 +9,7 @@ The data are on JASMIN. A small sample (a 3×3 block of grid cells from two mode
 ```
 notebooks/
     00_move_results_to_extant.ipynb          moves the results made before 6 December 2026 from scratch to the extant workspace (once)
+    00_delete_unneeded_variables.ipynb       every variable (zarr store) on scratch and the extant workspace against two lists, MAIN_VARIABLES and INTERMEDIARY_VARIABLES: deletes those in neither list, then the intermediary ones, each step only once its switch is True
     calc_01_process_data.ipynb               raw files -> monthly stores -> seasonal means (once per variable); Berkeley Earth on the LESFMIP grid; the SAM index (once)
     calc_02a_width_change.ipynb              the forced response, each method explained, saving every result: the SAM phases, the quantiles, the width (hist-nat bootstrap) and its tails, and additivity
     calc_02b_mean_change.ipynb               ... the mean (four tests), signal to noise and the additivity of the mean
@@ -29,11 +30,12 @@ notebooks/
     plot_03d_probability_ratios.ipynb        ... probability ratios and the shift-only ratio
     plot_04_slides.ipynb                     figures for talks, including how the forced-response figures are made
     plot_05_paper.ipynb                      the paper's main and supplementary figures, in print style (PDF and PNG)
-    plot_06_figure_candidates.ipynb          the candidate figures of the planning notes (A, B, C, E, F), the supplement (S) and the candidate layout left (L3)
+    plot_06_figure_candidates.ipynb          the candidate figures of the planning notes: the mean, the width and the probability ratios drawn alike from one tree (changes_tree), the SAM (E), additivity (F), the supplement (S), the observed trends against the members (wasserstein_metric's ratios) and one model's full set; a result that was not saved is said to be missing and its figures are left out
     plot_sea_ice_temp_comparison.ipynb       the change in sea ice against the temperature changes: the zones, and the means over them and over hist-nat's ice (sea_ice.zones and zone_means, also used by plot_02, plot_03a, plot_03b and plot_05)
     fingerprinting_01_calculations.ipynb     are the observed regional seasonal trends explained by the forcings, and is each forcing's size right? every step, saved
     fingerprinting_02_figures.ipynb          ... its figures, from the saved results
     ensemble_size.ipynb                      how many members are needed (after Milinski et al.)
+    wasserstein_metric.ipynb                 are the observed 1979–2013 trends over each region like those of a model's members? the Wasserstein distances between the members and from each observation product to them, saved as two ratios (JASMIN only: it has no sample section)
 extant/                                       the code the notebooks use
 src/paths.py                                  the folders on JASMIN
 tests/                                        pytest suite, the sample data, and a script that runs every notebook
@@ -87,7 +89,7 @@ So nothing in `utils/` or `statistics/` imports `config` or an analysis module (
 | the ERA5 tests (Suarez-Gutierrez et al., 2021): treatments, where ERA5 falls, the field test, rank histograms, the spatial evaluation and its classes | `obs_evaluation` (`ev`) |
 | record curves | `observed_change` (`oc`) |
 | optimal fingerprinting: regions, signal sets, the final fit, vectors, fingerprints, noise, fits, residual test | `fingerprinting` (`fp`) |
-| IMBIE basins and sea-ice sectors as masks | `region_shape_files` (`rsf`) |
+| IMBIE basins and sea-ice sectors as masks, and the regions in five groups (REGION_GROUPS) | `region_shape_files` (`rsf`) |
 
 **Drawing** (`plots/`)
 

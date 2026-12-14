@@ -5,6 +5,15 @@ REGION_CODES = {"East": 1, "West": 2, "Peninsula": 3, "Weddell": 4, "Indian": 5,
                 "W Pacific": 6, "Ross": 7, "Amundsen-Bell.": 8}
 IMBIE_SHP = "/work/scratch-pw4/aborow/shapefiles/Basins_IMBIE_Antarctica_v02.shp"
 
+#(t): The regions in five groups, for the figures and tables by region: East Antarctica; West Antarctica with the
+#(t): Peninsula; the Weddell sector; the East Antarctic coast (Indian and W Pacific); the Pacific sector off West
+#(t): Antarctica (Ross and Amundsen-Bellingshausen)
+REGION_GROUPS = {"East Antarctica": ["East"],
+                 "West Antarctica": ["West", "Peninsula"],
+                 "Weddell": ["Weddell"],
+                 "East Antarctic coast": ["Indian", "W Pacific"],
+                 "Ross–Amundsen": ["Ross", "Amundsen-Bell."]}
+
 
 def open_imbie(path=IMBIE_SHP):
     """IMBIE 2016 basins (Rignot et al. 2016, NSIDC-0709)."""
