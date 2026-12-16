@@ -748,6 +748,8 @@ def plot_two_samples(experiment_values, hist_nat_values, experiment, t=None, p=N
 def plot_member_counts(counts, ax=None):
     """Members per model (rows) and experiment (columns), each cell its number, grey where there are none.
 
+    The colours run from 0 members to the most in the table, so the numbers show even when every count is the same.
+
     Args:
         counts (pd.DataFrame): models × experiments.
         ax (matplotlib.axes.Axes | None): Where to draw; a new figure with one panel if None.
@@ -760,7 +762,7 @@ def plot_member_counts(counts, ax=None):
     charts.style_chart_ax(ax)
     cmap = plt.get_cmap("Blues").with_extremes(bad="0.9")
     values = counts.values.astype(float)
-    image = ax.imshow(np.ma.masked_invalid(values), cmap=cmap, aspect="auto")
+    image = ax.imshow(np.ma.masked_invalid(values), cmap=cmap, aspect="auto", vmin=0)
     ax.set_xticks(range(counts.shape[1]), counts.columns, rotation=45, ha="right")
     ax.set_yticks(range(counts.shape[0]), counts.index)
     for (row, col), value in np.ndenumerate(values):

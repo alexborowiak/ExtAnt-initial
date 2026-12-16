@@ -142,6 +142,12 @@ def tree_to_dataset(dt: xr.DataTree, dims: list[str], **concat_kwargs) -> xr.Dat
     # join='outer' keeps the union of coordinates, so leaves with different
     # years or members are padded with NaN rather than raising or being trimmed.
     concat_kwargs.setdefault("join", "outer")
+
+    # A True/False variable cannot hold NaN: padded with it, it comes out as objects (True, False, nan),
+    # which ~ and & refuse. So it is padded with False instead, here and where the tree has no node:
+    # what a comparison with NaN gives (p < alpha is False where p is NaN).
+    bool_fill = {name: False for node in leaves for name, da in node.data_vars.items() if da.dtype == bool}
+    concat_kwargs.setdefault("fill_value", bool_fill)
     ds = xr.concat([node.to_dataset() for node in leaves], dim="_stacked",
                    **concat_kwargs)
 
@@ -152,7 +158,7 @@ def tree_to_dataset(dt: xr.DataTree, dims: list[str], **concat_kwargs) -> xr.Dat
 
     # Split the MultiIndex into real dimensions (model, experiment). Combinations
     # the tree doesn't contain (a model missing an experiment) become NaN.
-    ds = ds.unstack("_stacked")
+    ds = ds.unstack("_stacked", fill_value=bool_fill)
 
     # unstack returns string labels as object dtype, which .plot() refuses; make them plain str.
     # inferred_type is 'string' only for text labels, so cftime dates and numbers are left alone.
@@ -210,11 +216,46 @@ def dataset_to_tree(ds: xr.Dataset, like: xr.DataTree, dims=("model", "experimen
     """Split a Dataset back into a tree with the same data nodes as ``like``.
 
     The inverse of :func:`tree_to_dataset`, for combining a member-free result
-    with member-level data, e.g. ``tree - dataset_to_tree(signal, like=tree)``.
+    with member-level data, e.g. ``tree - dataset_to_tree(signal, like=tree)``,
+    and for saving a result with one node per model and experiment, so that a
+    model that did not run an experiment has no node (rather than NaN):
+    ``dataset_to_tree(mean_change_ds, like=lesfmip_season_tree).to_zarr(path)``.
+
+    A node of ``like`` that ``ds`` has no values for gets no node: hist-nat, in
+    a result of the forced experiments alone, or a model left out of the result.
+
+    Example: ``like`` has CanESM5/hist-nat, CanESM5/historical and MIROC6/hist-nat,
+    and ``ds`` is on model = [CanESM5, MIROC6], experiment = [historical]. The
+    tree has the one node CanESM5/historical: MIROC6 has no historical in
+    ``like``, and ``ds`` has no hist-nat.
     """
     nodes = {}
     for node in like.leaves:
         if node.data_vars:
             path = node.relative_to(like)
-            nodes[path] = ds.sel(dict(zip(dims, path.split("/"))), drop=True)
+            labels = dict(zip(dims, path.split("/")))
+            if all(label in ds.indexes[dim] for dim, label in labels.items()):
+                nodes[path] = ds.sel(labels, drop=True)
     return DataTree.from_dict(nodes)
+
+
+def merge_trees(*trees: xr.DataTree) -> xr.DataTree:
+    """One tree with every data node of ``trees``, each node holding the variables each tree has at its path.
+
+    For a result whose parts are not all made for the same experiments, so that
+    a node only holds what was worked out for it. Example: the share of seasons
+    in each SAM phase is made for every experiment, the change in the index
+    against hist-nat for every experiment but hist-nat. Merged, CanESM5/historical
+    holds both and CanESM5/hist-nat only the share (rather than a change of NaN).
+    """
+    nodes = {}
+    for tree in trees:
+        for node in tree.leaves:
+            if node.data_vars:
+                path = node.relative_to(tree)
+                parts = [nodes[path], node.to_dataset()] if path in nodes else [node.to_dataset()]
+                nodes[path] = xr.merge(parts)
+
+    merged_tree = DataTree.from_dict(nodes)
+
+    return merged_tree

@@ -230,7 +230,7 @@ def additivity(changes, parts=ADDITIVE_PARTS, total="historical", min_total=0.25
     """Does the historical change equal the sum of the single-forcing changes?
 
     Args:
-        changes (xr.DataArray): Each experiment's change from its own baseline, notebook calc_02b's ``own_changes_da``.
+        changes (xr.DataArray): Each experiment's anomaly from its own 1850-1900, notebook calc_02b's ``anomaly_da``.
         parts (Sequence[str]): Single-forcing experiments to add up.
         total (str): The all-forcing experiment.
         min_total (float): Fractions of the historical change are only given

@@ -9,6 +9,9 @@ sample in tests/data instead; ensemble_size and wasserstein_metric, which have n
 sample section, are skipped whole (``JASMIN_NOTEBOOKS``). IPython magics, shell
 lines and help lines (``pr.thresholds?``) are dropped, and
 ``USE_SAMPLE_DATA = False`` becomes True, so each notebook opens its sample.
+What is opened has its text coordinates (model, season, ...) as Python objects,
+as JASMIN's libraries read them: a plot with one on an axis fails there, so it
+fails here too (``read_text_as_on_jasmin``).
 Everything the notebooks save goes to a
 temporary folder: the scratch folder they write out as a plain path is replaced
 by a temporary scratch folder, ``src.paths``' SCRATCH_DIR and EXTANT_DIR (where
@@ -84,8 +87,10 @@ JASMIN_SECTIONS = {
     "plot_04_slides": {"Full data"},
     "plot_05_paper": {"Full data"},
     "plot_06_figure_candidates": {"Full data"},
-    #(c): its two delete steps are never run here, whatever their switches say; the listing is
-    "00_delete_unneeded_variables": {"Delete the Variables in Neither List", "Delete the Intermediary Variables"},
+    #(c): its two delete steps are never run here, whatever their switches say, nor is the section that changes the
+    #(c): full data's stores in place; the listing is
+    "00_delete_unneeded_variables": {"Bring the Stores Up to Date", "Delete the Variables in Neither List",
+                                     "Delete the Intermediary Variables"},
 }
 
 #(t): Notebooks that need JASMIN throughout: ensemble_size opens the full seasonal store from its first cells, with no
@@ -105,6 +110,52 @@ REPO_FIGURES = "Path('../figures')"
 #(c): (the hist-nat bootstrap's, config.N_TRIALS, is capped in main)
 TRIAL_CAPS = {"n_trials=10_000": "n_trials={}", "N_PERMUTATIONS = 5000": "N_PERMUTATIONS = {}",
               "PR_TRIALS = 1000": "PR_TRIALS = {}", "N_MONTE_CARLO = 1000": "N_MONTE_CARLO = {}"}
+
+
+def object_text_coordinates(ds):
+    """A Dataset with its text coordinates as Python objects (dtype object), the way JASMIN's libraries read them.
+
+    Example: season, read here as text ('<U3'), becomes object; lat and year are left as they are.
+    """
+    #(c): every coordinate is given back, in its order: assign_coords moves what it is given to the end
+    coords = {name: (ds[name].astype(object) if ds[name].dtype.kind in "UT" else ds[name]) for name in ds.coords}
+    return ds.assign_coords(coords)
+
+
+def read_text_as_on_jasmin():
+    """Make xr.open_zarr, open_dataset, open_dataarray and open_datatree hand back text coordinates as objects.
+
+    JASMIN's xarray reads a store's text coordinates (model, experiment, season, statistic, ...) as Python objects,
+    and its ``.plot`` refuses one on an axis: "Plotting requires coordinates to be numeric, boolean, or dates". This
+    environment's reads them as text, which plots, so such a cell (``.plot(x='season', y='model')`` on what was
+    just opened) passed here and failed there. With this, it fails here too. ``datatree.tree_to_dataset`` turns the
+    names back into text, so what went through it plots in both places.
+    """
+    real_open_zarr = xarray.open_zarr
+    real_open_dataset = xarray.open_dataset
+    real_open_dataarray = xarray.open_dataarray
+    real_open_datatree = xarray.open_datatree
+
+    def open_zarr(*args, **kwargs):
+        return object_text_coordinates(real_open_zarr(*args, **kwargs))
+
+    def open_dataset(*args, **kwargs):
+        return object_text_coordinates(real_open_dataset(*args, **kwargs))
+
+    def open_dataarray(*args, **kwargs):
+        da = real_open_dataarray(*args, **kwargs)
+        coords = {name: (da[name].astype(object) if da[name].dtype.kind in "UT" else da[name]) for name in da.coords}
+        return da.assign_coords(coords)
+
+    def open_datatree(*args, **kwargs):
+        tree = real_open_datatree(*args, **kwargs)
+        return xarray.DataTree.from_dict({node.path: object_text_coordinates(node.to_dataset(inherit=False))
+                                          for node in tree.subtree})
+
+    xarray.open_zarr = open_zarr
+    xarray.open_dataset = open_dataset
+    xarray.open_dataarray = open_dataarray
+    xarray.open_datatree = open_datatree
 
 
 def stand_in_modules():
@@ -236,6 +287,7 @@ def main():
         os.environ[variable] = str(output / variable.split("_")[1].lower())
     sys.path[:0] = [str(REPO)]
     stand_in_modules()
+    read_text_as_on_jasmin()
     #(c): The notebooks that take the scratch folder from src.paths get the temporary one too, and a temporary extant
     #(c): workspace, where the calc_ notebooks move their results and every notebook opens them
     import src.paths
